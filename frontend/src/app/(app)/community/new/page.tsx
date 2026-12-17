@@ -200,7 +200,7 @@ export default function CreateCommunityPage() {
               {forEvent ? "Community for your event" : "Create a community"}
             </div>
             <div style={{ fontSize: 11.5, color: "var(--ink-faint)" }}>
-              {forEvent ? "Attendees can talk, network & post" : autoApprove ? "Goes live right away (beta) · members are approved" : "Reviewed before it goes public · members are approved"}
+              {forEvent ? "Attendees can talk, network & post" : autoApprove ? "Goes live right away (beta)" : "Reviewed before it goes public"}
             </div>
           </div>
           <button onClick={submit} disabled={submitting} style={{ height: 36, padding: "0 16px", borderRadius: 9, border: "none", background: invalid ? "var(--bone)" : "var(--stamp-red)", color: invalid ? "var(--ink-ghost)" : "var(--paper)", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 13.5, cursor: submitting ? "wait" : "pointer" }}>
@@ -268,8 +268,9 @@ export default function CreateCommunityPage() {
         <Label required>Who can join</Label>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {/* Joining is gated for everyone now — no copy may imply instant joining. */}
-          <RadioRow title="Public" sub="Anyone can find it — you approve every join request" on={privacy === "public"} onClick={() => setPrivacy("public")} />
-          <RadioRow title="Invite-only" sub="Hidden from discovery — people join by request or invite" on={privacy === "invite"} onClick={() => setPrivacy("invite")} />
+          {/* v9 (founder 2026-12-17, reverses DV8-14): Public = anyone can join; Private = approval. */}
+          <RadioRow title="Public" sub="Anyone can join" on={privacy === "public"} onClick={() => setPrivacy("public")} />
+          <RadioRow title="Private" sub="Needs approval to join" on={privacy === "invite"} onClick={() => setPrivacy("invite")} />
         </div>
 
         <Label required>Who can post</Label>
@@ -303,8 +304,8 @@ export default function CreateCommunityPage() {
         {!forEvent && (
           <div style={{ textAlign: "center", fontSize: 11.5, color: "var(--ink-faint)", marginTop: 8, lineHeight: 1.5 }}>
             {autoApprove
-              ? <>Beta: it goes live right away — every member who joins is approved by you.</>
-              : <>Scorred reviews new communities before they&rsquo;re public — and every member who joins is approved by you.</>}
+              ? <>Beta: it goes live right away. On a private community you approve who joins.</>
+              : <>Scorred reviews new communities before they&rsquo;re public. On a private community you approve who joins.</>}
           </div>
         )}
       </div>

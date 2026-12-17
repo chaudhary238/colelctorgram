@@ -562,8 +562,8 @@ export default function CommunityManagePage() {
           </div>
         )}
 
-        {/* JOIN REQUESTS — the queue is universal now: joining is gated for public
-            communities too (DV8-14), so no more "public = no requests" empty state. */}
+        {/* JOIN REQUESTS — v9 (founder 2026-12-17): only PRIVATE communities queue joins;
+            a public one lets anyone in (older requests from before the switch still show). */}
         {tab === "requests" && (
           requests.length ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
@@ -582,7 +582,9 @@ export default function CommunityManagePage() {
                 </div>
               ))}
             </div>
-          ) : <EmptyNote>No pending join requests.</EmptyNote>
+          ) : privacy === "public"
+            ? <EmptyNote>This is a <b>public</b> community — anyone can join, so there are no requests to approve. Switch to private in Settings to require approval.</EmptyNote>
+            : <EmptyNote>No pending join requests.</EmptyNote>
         )}
 
         {tab === "posts" && (
@@ -743,8 +745,8 @@ export default function CommunityManagePage() {
             <SectionLabel>Privacy</SectionLabel>
             <div style={{ display: "flex", flexDirection: "column", gap: 8, margin: "11px 0 20px" }}>
               {/* Joining is gated everywhere now — public only controls discovery (DV8-14). */}
-              <RadioRow title="Public" sub="Anyone can find it — join requests still need your approval" on={privacy === "public"} onClick={() => saveSettings({ privacy: "public" })} />
-              <RadioRow title="Private" sub="Hidden from discovery — people join by request or invite" on={privacy === "private"} onClick={() => saveSettings({ privacy: "private" })} />
+              <RadioRow title="Public" sub="Anyone can join" on={privacy === "public"} onClick={() => saveSettings({ privacy: "public" })} />
+              <RadioRow title="Private" sub="Needs approval to join" on={privacy === "private"} onClick={() => saveSettings({ privacy: "private" })} />
             </div>
 
             <SectionLabel>Who can post</SectionLabel>

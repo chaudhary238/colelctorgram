@@ -205,8 +205,8 @@ export default function CommunityDetailPage() {
       }
       return;
     }
-    // DV8-14 — joining is gated for EVERYONE now (public included): the API answers
-    // {"join_state":"requested"}. Only site admins skip the queue (they get "member").
+    // v9: a public community answers {"join_state":"member"} straight away; a private one
+    // {"join_state":"requested"} until a mod/admin approves.
     try {
       const res = await api.post<{ join_state?: string }>(`/communities/${community.id}/join`);
       const next = res?.join_state ?? "requested";
@@ -403,9 +403,9 @@ export default function CommunityDetailPage() {
   const hasBanner = !!community.banner_url;
   const hasPhoto = !!community.avatar_url;
 
-  // Header CTA (DV8-14/15): admins & mods get Manage; a joined member gets Leave
-  // (confirm-guarded — rejoining needs approval again); everyone else gets the gated
-  // Join, which flips to a withdrawable "Requested" once the API queues it.
+  // Header CTA: admins & mods get Manage; a joined member gets Leave (confirm-guarded);
+  // everyone else gets Join (public: instant) or Request to join (private), which flips
+  // to a withdrawable "Requested" once the API queues it.
   // v8 :132 — the header's requested CTA is the short "Requested"; the long
   // "tap to withdraw" copy lives only on the locked preview (v8 :212).
   let joinCtaLabel = "Join";
@@ -610,7 +610,7 @@ export default function CommunityDetailPage() {
             </div>
             <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 17 }}>This community is private</div>
             <div style={{ fontSize: 13.5, color: "var(--ink-faint)", marginTop: 6, maxWidth: 280, lineHeight: 1.55 }}>
-              Posts and members are visible once an admin approves your request to join.
+              Needs admin approval to join.
             </div>
             <div style={{ marginTop: 16 }}>
               <Button variant={requested ? "secondary" : "dark"} icon={requested ? <Clock size={17} /> : <UserPlus size={17} />} onClick={toggleJoin} disabled={joinBusy}>

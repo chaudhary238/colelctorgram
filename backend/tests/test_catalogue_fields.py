@@ -237,3 +237,23 @@ async def test_item_pins_max_four_and_public(client, db):
     pins = {c["id"]: c["pin"] for c in col}
     assert [pins[i] for i in ids[:4]] == [1, None, 2, 3]          # visitors see pins; ranks re-compacted
     assert (await client.post(f"/v1/items/{ids[0]}/pin", headers=viewer["headers"])).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_public_community_joins_instantly_private_needs_approval(client, db):
+    from sqlalchemy import update
+    from app.models.community import Community
+    founder = await signup_verified(client, "comfounder")
+    fan = await signup_verified(client, "comfan")
+    ids = {}
+    for name, private in (("Open Shelf Club", False), ("Velvet Rope Club", True)):
+        r = await client.post("/v1/communities", headers=founder["headers"], json={
+            "id": name.lower().replace(" ", "-"), "name": name, "description": "A place for collectors", "category": "figures", "is_invite_only": private})
+        assert r.status_code in (200, 201), r.text
+        ids[private] = name.lower().replace(" ", "-")
+    await db.execute(update(Community).values(status="approved"))
+    await db.commit()
+    pub = await client.post(f"/v1/communities/{ids[False]}/join", headers=fan["headers"])
+    assert pub.json()["join_state"] == "member"         # v9: public = anyone can join
+    priv = await client.post(f"/v1/communities/{ids[True]}/join", headers=fan["headers"])
+    assert priv.json()["join_state"] == "requested"     # private = approval

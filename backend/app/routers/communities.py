@@ -451,12 +451,10 @@ async def join_community(
     if community.status != "approved":
         raise HTTPException(status_code=409, detail="This community isn't accepting joins right now.")
 
-    # DV8 approval gate — joining no longer grants activity immediately for ANY
-    # community: every join lands as a pending request that a mod/admin approves.
-    # Until then the requester can view a public community but cannot post,
-    # comment or act inside it (they simply aren't a member yet). Supersedes the
-    # DF-26 invite-only-only branch; site admins skip the queue.
-    if not current_user.is_admin:
+    # v9 (founder 2026-12-17, reverses DV8-14): a PUBLIC community lets anyone join
+    # straight away; only a PRIVATE (is_invite_only) one turns the join into a request a
+    # mod/admin approves. Site admins skip the queue.
+    if community.is_invite_only and not current_user.is_admin:
         existing_req = (
             await db.execute(
                 select(CommunityJoinRequest).where(
