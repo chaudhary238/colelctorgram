@@ -291,13 +291,14 @@ async def queue_contributions(db: AsyncSession = Depends(get_db), _=Depends(requ
         .where(CatalogueContribution.status == "pending")
         .order_by(CatalogueContribution.created_at.asc()).limit(200)
     )).all()
-    return {"items": [{
-        "id": str(c.id), "kind": c.kind, "field": c.field, "value": c.value, "note": c.note, "photos": c.photos or [],
-        "created_at": c.created_at.isoformat(),
-        "entry": {"sku": e.sku, "title": e.title, "brand": e.brand, "category": e.category, "thumbnail_url": e.thumbnail_url,
-                  "fields": e.fields or {}, "current": (e.fields or {}).get(c.field) if c.field else None},
-        "by": {"handle": u.handle, "name": u.name},
-    } for c, e, u in rows]}
+    kinds = {"field": "Add a detail", "fix": "Fix details", "photos": "Add photos", "info": "Add missing info",
+             "duplicate": "Report duplicate", "problem": "Report a problem", "removal": "Removal request"}
+    return [{
+        "id": str(c.id), "age_h": _age_h(c.created_at), "kind": c.kind, "kind_label": kinds.get(c.kind, c.kind),
+        "field": c.field, "value": c.value, "note": c.note, "photos": c.photos or [],
+        "title": e.title, "sku": e.sku, "brand": e.brand, "category": e.category, "thumbnail_url": e.thumbnail_url,
+        "current": (e.fields or {}).get(c.field) if c.field else None, "handle": u.handle,
+    } for c, e, u in rows]
 
 
 @router.get("/queue/database")

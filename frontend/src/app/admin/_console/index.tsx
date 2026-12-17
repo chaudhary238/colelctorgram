@@ -13,7 +13,7 @@ import { EntryFields, PostFields, entryDraft, entryPayload, postDraft, postPaylo
 
 // ── Types ────────────────────────────────────────────────────────────────────
 export interface Me { id: string; name: string; handle: string; role: string; perms: string[]; beta_auto_approve: boolean }
-export interface Counts { communities: number; events: number; database: number; posts: number; reports: number; reports_high: number; appeals: number; data: number }
+export interface Counts { communities: number; events: number; database: number; contributions: number; posts: number; reports: number; reports_high: number; appeals: number; data: number }
 export interface AuditRow { id: string; t: string | null; who: string; action: string; target_type: string; obj: string; why: string; note: string | null; meta: Record<string, unknown> | null }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -147,7 +147,7 @@ export function AuditTable({ rows }: { rows: AuditRow[] }) {
 }
 
 // ── Queue framework ──────────────────────────────────────────────────────────
-export type QueueKind = "communities" | "events" | "database" | "posts" | "reports" | "appeals";
+export type QueueKind = "communities" | "events" | "database" | "contributions" | "posts" | "reports" | "appeals";
 export interface QItem { id: string; age_h: number; [k: string]: unknown }
 export interface QAction { key: string; label: string; variant?: "p" | "d" | "" }
 
@@ -155,12 +155,13 @@ export const REASONS: Record<QueueKind, string[]> = {
   communities: ["Meets guidelines", "Duplicate of an existing community", "Promotes counterfeits / replicas", "Unclear purpose — needs a better description", "Inappropriate name or cover"],
   events: ["Meets guidelines", "Missing venue or date details", "Unverified payment / ticket link", "Misuses the Scorred name", "Not a collector event"],
   database: ["Accurate and complete", "Duplicate — merged into existing entry", "Not enough detail or photos", "Counterfeit / bootleg product", "Wrong category or brand"],
+  contributions: ["Accurate — thanks!", "Couldn't verify the change", "Already correct", "Not enough detail", "Duplicate of another contribution"],
   posts: ["Accurate and worth sharing", "Date not confirmed", "Link is wrong or dead", "Not relevant to collectors", "Too many posts this week"],
   reports: ["No violation found", "Counterfeit / replica", "Scam or fraud", "Harassment or abuse", "Spam", "Impersonation", "Other policy violation"],
   appeals: ["Decision upheld", "Decision reversed", "Partially reversed"],
 };
 const ACT_TITLE: Record<string, string> = {
-  approve: "Approve", changes: "Request changes", reject: "Reject", edit: "Edit & approve", merge: "Merge into existing",
+  approve: "Approve", accept: "Accept", changes: "Request changes", reject: "Reject", edit: "Edit & approve", merge: "Merge into existing",
   dismiss: "Dismiss report", remove: "Remove content", warn: "Warn user", suspend: "Suspend user", ban: "Ban user",
   uphold: "Uphold decision", reverse: "Reverse decision", partial: "Partially reverse",
 };
@@ -168,6 +169,7 @@ const ACT_TITLE: Record<string, string> = {
 function msgFor(action: string, name: string, reason: string, days: number): string {
   switch (action) {
     case "approve": case "edit": return `Good news! “${name}” has been approved on Scorred.`;
+    case "accept": return `Thanks! Your change to “${name}” is live.`;
     case "changes": return `Thanks for submitting “${name}”. Before we can approve it, please update: ${reason}. Edit it and it will be resubmitted.`;
     case "reject": return `“${name}” wasn't approved. Reason: ${reason}. You can appeal from Settings → Appeal a decision.`;
     case "merge": return `Thanks! “${name}” already exists in the database, so we've merged your details into it. You keep the credit.`;
@@ -184,7 +186,7 @@ function msgFor(action: string, name: string, reason: string, days: number): str
 
 function defaultReason(kind: QueueKind, action: string, item: QItem): string {
   const r = REASONS[kind];
-  if (action === "approve" || action === "edit") return r[0];
+  if (action === "approve" || action === "edit" || action === "accept") return r[0];
   if (action === "merge") return r[1];
   if (kind === "appeals") return action === "reverse" ? r[1] : action === "partial" ? r[2] : r[0];
   if (kind === "reports") {
@@ -336,7 +338,7 @@ export function Queue({ kind, title, sub, row, detail, loadDetail, actions, filt
       }
       if ((e.key === "a" || e.key === "r") && opened) {
         const keys = actions(cur).map((a) => a.key);
-        const pick = e.key === "a" ? ["approve", "dismiss", "reverse"].find((k) => keys.includes(k))
+        const pick = e.key === "a" ? ["approve", "accept", "dismiss", "reverse"].find((k) => keys.includes(k))
           : ["reject", "remove", "uphold"].find((k) => keys.includes(k));
         if (pick) setDeciding(pick);
       }

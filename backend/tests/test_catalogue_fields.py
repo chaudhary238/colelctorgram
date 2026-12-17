@@ -153,8 +153,8 @@ async def test_contribution_reviewed_then_xp_and_credit(client, db):
     await db.refresh(u)
     before = u.xp
 
-    q = (await client.get("/v1/admin/console/queue/contributions", headers=boss["headers"])).json()["items"]
-    cid = next(i["id"] for i in q if i["entry"]["sku"] == "V9-K")
+    q = (await client.get("/v1/admin/console/queue/contributions", headers=boss["headers"])).json()
+    cid = next(i["id"] for i in q if i["sku"] == "V9-K")
     d = await client.post("/v1/admin/console/decide", headers=boss["headers"], json={
         "queue": "contributions", "id": cid, "action": "accept", "reason": "", "message": ""})
     assert d.status_code == 200, d.text
