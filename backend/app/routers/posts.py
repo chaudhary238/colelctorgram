@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update, delete, func
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from app.services import post_categories
 from app.database import get_db
 from app.dependencies import get_current_user
 from app.models.post import Post, PostLike, PostSave, Comment, CommentLike, PostCommunity, PollVote
@@ -45,6 +46,8 @@ class CreatePostBody(BaseModel):
     type: str  # showcase | discussion | review | poll | iso
     body: str = ""
     title: Optional[str] = None  # DF-30d optional display title
+    # v9: one or more categories ("general" = Other). `category` alone still works.
+    categories: Optional[list[str]] = None
     images: list[str] = []
     tags: list[str] = []  # hashtags, e.g. ["#NewDrops"] (DF-10)
     category: Optional[str] = None
@@ -160,7 +163,8 @@ async def create_post(
         title=(body.title or None),
         body=body.body or "",
         images=body.images,
-        category=body.category,
+        categories=(_cats := post_categories.normalise(body.categories, body.category)),
+        category=post_categories.primary(_cats),
         tags=[t if t.startswith("#") else f"#{t}" for t in body.tags],
         community_id=primary_id,
         to_feed=body.to_feed,
@@ -333,6 +337,7 @@ async def get_post(
         **_iso_fields(post),
         "community_ids": list(community_ids),
         "category": post.category,
+        "categories": post_categories.of(post),
         "tags": post.tags or [],
         "community_id": post.community_id,
         "community_name": community_name,
@@ -382,6 +387,7 @@ class EditPostBody(BaseModel):
     images: Optional[list[str]] = None
     tags: Optional[list[str]] = None
     category: Optional[str] = None
+    categories: Optional[list[str]] = None
     review_rating: Optional[int] = None
     iso_item: Optional[str] = None
     iso_budget: Optional[int] = None
@@ -410,6 +416,9 @@ async def edit_post(
     if "review_rating" in fields and fields["review_rating"] is not None \
             and not (1 <= fields["review_rating"] <= 5):
         raise HTTPException(status_code=422, detail="review_rating must be 1–5")
+    if "categories" in fields or "category" in fields:
+        cats = post_categories.normalise(fields.pop("categories", None), fields.pop("category", None))
+        post.categories, post.category = cats, post_categories.primary(cats)
     for key, value in fields.items():
         setattr(post, key, value)
     await db.flush()

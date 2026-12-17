@@ -24,7 +24,7 @@ import { uploadImage } from "@/lib/image";
 import { track } from "@/lib/analytics";
 import { ApiCommunity, refTone } from "@/components/cards";
 import { useUser } from "@/lib/auth-context";
-import { Avatar, Button, CategoryChip, ProductPhoto, Segmented, SectionLabel } from "@/components/ui";
+import { Avatar, Button, ProductPhoto, Segmented, SectionLabel } from "@/components/ui";
 import { fireToast } from "@/components/gamification";
 import { ADD_CATEGORIES } from "@/lib/catalog";
 import { invalidateFeedSnapshot, markJustPosted } from "@/lib/feedSnapshot";
@@ -50,15 +50,6 @@ const CONDITIONS = [
   { value: "loose", label: "Loose" },
 ];
 
-// v8 Data.jsx CATEGORIES — composer chips read the SINGULAR chipLabel, not the
-// plural browse label. Local map so ADD_CATEGORIES stays the single source of ids.
-const CHIP_LABELS: Record<string, string> = {
-  figures: "Action Figure",
-  diecast: "Diecast",
-  kits: "Model Kits & Lego",
-  designer: "Designer Toys & Blind Boxes",
-  tcg: "Trading Cards (TCG)",
-};
 
 
 // design_v8 — "Tag item": link a post to a catalogue entry. Same /catalogue/search
@@ -188,16 +179,18 @@ function ComposePage() {
   // v8 — category is OPTIONAL (the QA2 mandatory gate is dropped). Multi-select is
   // allowed; the first pick is the primary the feed filters/scores on.
   const [categories, setCategories] = useState<string[]>([]);
-  // QA #6 + founder 2026-09-14 — ISO and Review are SINGLE-select (one item, one
-  // category; a tap swaps, re-tapping clears). Other types stay multi-select
-  // with the user's latest tap leading (categories[0] is the persisted primary;
-  // extra picks ride along as tags at publish).
-  const singleCategory = type === "iso" || type === "review";
+  // v9 PostCategoryPicker (founder 2026-12-17, reverses the 09-14 single-select rule):
+  // pick ONE OR MORE of the 5 categories for every post type, or "Other" on its own.
+  // Nothing picked = Other. Picking Other clears the rest; picking a category clears Other.
+  const singleCategory = false;
   const toggleCategory = (id: string) =>
     setCategories((cs) => {
-      if (singleCategory) return cs[0] === id ? [] : [id];
-      return cs.includes(id) ? cs.filter((x) => x !== id) : [id, ...cs];
+      if (id === "general") return ["general"];
+      const base = cs.filter((x) => x !== "general");
+      const next = base.includes(id) ? base.filter((x) => x !== id) : [...base, id];
+      return next;
     });
+  const isOther = categories.length === 0 || (categories.length === 1 && categories[0] === "general");
   const [images, setImages] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
@@ -304,9 +297,6 @@ function ComposePage() {
   function switchType(t: ComposeType) {
     setType(t);
     if (t === "iso" && refItem) setTitle((v) => (v.trim() ? v : refItem.title));
-    // Entering a single-select type with several categories picked keeps only
-    // the primary (the user's latest tap) — the rest silently drop.
-    if (t === "iso" || t === "review") setCategories((cs) => cs.slice(0, 1));
   }
 
   useEffect(() => {
@@ -389,18 +379,10 @@ function ComposePage() {
         type: type === "post" ? "showcase" : type,
         title: title.trim() || null,
         body: body.trim(),
-        // Primary category (the user's latest pick) is what the feed filters/
-        // scores on. Optional per v8 — an uncategorised post skips the filters.
-        category: categories[0] ?? null,
+        // v9: the full list ("general" = Other); the server derives the primary.
+        categories: isOther ? ["general"] : categories.filter((c) => c !== "general"),
         images: type === "poll" ? [] : images,
-        // QA #6 — extra category picks persist as tags (Post.category is a single
-        // column), so multi-select finally survives the round-trip.
-        tags: [
-          ...tags,
-          ...categories.slice(1)
-            .map((c) => `#${(ADD_CATEGORIES.find((x) => x.id === c)?.chipLabel ?? c).replace(/[^A-Za-z0-9]/g, "")}`)
-            .filter((t) => t.length > 1 && !tags.includes(t)),
-        ],
+        tags,
         poll_options: pollOptions,
         review_rating: type === "review" ? rating : null,
         // v8 — every type carries the tagged SKU; an ISO uses the tagged item's title
@@ -810,19 +792,28 @@ function ComposePage() {
           <div style={{ fontSize: 12, color: "var(--stamp-red-ink)", marginTop: 8 }}>{uploadError}</div>
         )}
 
-        {/* category — LAST and OPTIONAL (v8), shared chips with singular labels.
-            ISO/Review are single-select (founder 2026-09-14); other types
-            multi-select with categories[0] as the persisted primary. */}
-        <div style={{ marginTop: 10, display: "flex", alignItems: "baseline", gap: 7 }}>
-          <SectionLabel>Category</SectionLabel>
-          {singleCategory && <span style={{ fontSize: 11.5, color: "var(--ink-faint)" }}>pick one</span>}
-        </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 7, marginTop: 8 }}>
-          {ADD_CATEGORIES.map((c) => (
-            <CategoryChip key={c.id} active={categories.includes(c.id)} onClick={() => toggleCategory(c.id)}>
-              {CHIP_LABELS[c.id] ?? c.label}
-            </CategoryChip>
-          ))}
+        {/* v9 PostCategoryPicker — 3-up pills: the 5 categories + Other (last). */}
+        <div style={{ marginTop: 10, borderRadius: 12, border: "1px solid var(--border-strong)", background: "var(--paper-soft)", padding: "11px 12px 12px" }}>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 9 }}>
+            <span style={{ fontSize: 13, fontWeight: 700, color: "var(--ink)" }}>Category</span>
+            <span style={{ flex: 1, fontSize: 11.5, color: "var(--ink-faint)" }}>Pick one or more</span>
+            <span style={{ fontSize: 11.5, color: "var(--ink-faint)" }}>
+              {isOther ? "Doesn’t fit a category" : `Shown to fans of ${categories.length > 1 ? `${categories.length} categories` : "this category"}`}
+            </span>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>
+            {[...ADD_CATEGORIES.map((c) => ({ id: c.id as string, label: c.short as string })), { id: "general", label: "Other" }].map((o) => {
+              const on = o.id === "general" ? isOther : categories.includes(o.id);
+              return (
+                <button key={o.id} type="button" onClick={() => toggleCategory(o.id)} aria-pressed={on}
+                  style={{ height: 34, padding: "0 8px", borderRadius: 999, cursor: "pointer", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0,
+                    fontFamily: "var(--font-body)", fontSize: 12.5, fontWeight: 600,
+                    border: `1px solid ${on ? "var(--ink)" : "var(--border-strong)"}`, background: on ? "var(--ink)" : "var(--paper)", color: on ? "#fff" : "var(--ink-soft)" }}>
+                  {o.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {approvalNote && (

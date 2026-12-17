@@ -5,8 +5,9 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, and_, func
+from sqlalchemy import select, and_, func, or_
 
+from app.services import post_categories
 from app.database import get_db
 from app.dependencies import get_current_user
 from app.models.deal import Vouch
@@ -51,6 +52,11 @@ def _engagement_bonus(engagement: int) -> float:
     return min(6.0 * math.log10(1 + engagement), ENGAGEMENT_MAX_BONUS_HOURS)
 
 
+def _real(p) -> list[str]:
+    """A post's real categories (Other excluded) — the feed filter's view of it."""
+    return [c for c in post_categories.of(p) if c != post_categories.OTHER]
+
+
 def _score(
     post: Post, interests: set[str], followed_ids: set[str], viewer_id: str = "", engagement: int = 0,
 ) -> float:
@@ -61,7 +67,7 @@ def _score(
     # one-time `pin` on GET /feed, not a permanent lift.
     if author_id == viewer_id or author_id in followed_ids:
         score += FOLLOW_BONUS_HOURS
-    if post.category in interests:
+    if set(post_categories.of(post)) & interests:
         score += INTEREST_BONUS_HOURS
     return score + _engagement_bonus(engagement)
 
@@ -139,7 +145,8 @@ async def get_feed(
         # DF-30h — to_feed gates posts the author chose to keep community-only.
         stmt = select(Post).where(Post.status == "published", Post.to_feed.is_(True))
         if category:
-            stmt = stmt.where(Post.category == category)
+            # v9: match any of the post's categories (legacy rows via `category`).
+            stmt = stmt.where(or_(Post.category == category, Post.categories.any(category)))
         if type:
             stmt = stmt.where(Post.type == type)
         if tag:
@@ -179,8 +186,8 @@ async def get_feed(
         posts = [
             p for p in posts
             if str(p.user_id) in followed_ids
-            or (p.category in pref_cats if p.category else show_other)
-            or (p.category and not pref_cats)
+            or (bool(set(_real(p)) & pref_cats) if _real(p) else show_other)
+            or (_real(p) and not pref_cats)
         ]
 
     if sort == "latest":
@@ -412,6 +419,7 @@ def _post_dict(p: Post, author: Optional[User], is_liked: bool, is_saved: bool, 
         "body": p.body,
         "images": p.images or [],
         "category": p.category,
+        "categories": post_categories.of(p),
         "tags": p.tags or [],
         "community_id": p.community_id,
         # v8 Cards.jsx:44 — byline shows "@handle · {community} · time" when posted

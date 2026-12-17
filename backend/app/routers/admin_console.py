@@ -637,6 +637,7 @@ async def decide(body: DecideBody, db: AsyncSession = Depends(get_db), admin: Us
                 raise HTTPException(status_code=422, detail="Unknown category")
             tags = [t.strip() for t in e.tags if t.strip().lstrip("#")]
             post.title, post.body, post.category = (e.title or "").strip() or None, e.body.strip(), e.category or None
+            post.categories = [post.category] if post.category else ["general"]  # v9 list mirrors it
             post.tags = [t if t.startswith("#") else f"#{t}" for t in tags]
             post.images = e.images
         if a in ("approve", "edit"):

@@ -207,3 +207,23 @@ async def test_v9_filter_applies_to_hot_and_other_hides_untagged(client):
     assert untagged not in await _foryou(client, viewer["headers"])
     following = await client.get("/v1/feed?sort=latest&following_only=true", headers=viewer["headers"])
     assert following.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_v9_multi_category_posts_and_other(client):
+    author = await signup_verified(client, "multiauthor")
+    viewer = await signup_verified(client, "multiviewer")
+    r = await client.post("/v1/posts", headers=author["headers"], json={
+        "type": "showcase", "body": "two worlds", "images": [], "categories": ["tcg", "figures", "general"]})
+    assert r.status_code == 201, r.text
+    both = r.json()["id"]
+    r2 = await client.post("/v1/posts", headers=author["headers"], json={"type": "showcase", "body": "chat", "images": []})
+    other = r2.json()["id"]
+    p = (await client.get(f"/v1/posts/{both}", headers=viewer["headers"])).json()
+    assert p["categories"] == ["tcg", "figures"] and p["category"] == "tcg"     # Other dropped beside real ones
+    assert (await client.get(f"/v1/posts/{other}", headers=viewer["headers"])).json()["categories"] == ["general"]
+    await client.patch("/v1/users/me", headers=viewer["headers"], json={
+        "feed_prefs": {"categories": ["figures"], "other": False, "hide_listings": True}})
+    ids = await _foryou(client, viewer["headers"])
+    assert both in ids                 # matches on its SECOND category
+    assert other not in ids            # Other switched off

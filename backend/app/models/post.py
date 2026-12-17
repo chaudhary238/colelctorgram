@@ -32,6 +32,10 @@ class Post(Base):
     ref_listing_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("listings.id"), nullable=True)
     community_id: Mapped[str | None] = mapped_column(Text, ForeignKey("communities.id"), nullable=True)
     category: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # v9 (founder 2026-12-17): a post can have several categories; "general" = Other
+    # (posts that don't fit a category). `category` stays the PRIMARY (first real one,
+    # NULL for Other) so existing filters, indexes and scoring keep working.
+    categories: Mapped[list[str] | None] = mapped_column(PG_ARRAY(Text), nullable=True)
     # hashtag filter (DF-10), e.g. ["#NewDrops"] — pg ARRAY so .contains() works (GIN-indexed)
     tags: Mapped[list[str]] = mapped_column(PG_ARRAY(Text), default=list)
 

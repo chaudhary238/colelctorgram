@@ -40,6 +40,8 @@ export interface ApiPost {
   body: string;
   images: string[];
   category: string | null;
+  /** v9: every category ("general" = Other); `category` is the primary. */
+  categories?: string[];
   tags?: string[];
   community_id: string | null;
   community_ids?: string[];

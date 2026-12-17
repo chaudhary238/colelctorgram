@@ -789,6 +789,7 @@ async def create_seed_post(
         body=body.body.strip(),
         images=body.images,
         category=body.category,
+        categories=[body.category] if body.category else ["general"],  # v9 list
         to_feed=True,
         status="published",
     )
