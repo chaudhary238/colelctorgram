@@ -3,39 +3,22 @@
 import { cdnImg, cdnSrcSet, SIZES } from "@/lib/cdn";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Calendar, Filter, Plus, MapPin, Search, Star, X } from "lucide-react";
+import { Calendar, SlidersHorizontal, Plus, MapPin, Search, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { ApiEvent, EventCard } from "@/components/cards";
-import { Segmented, SectionLabel, EmptyNote, Tag, ProductPhoto, CategoryChip, Badge, Button } from "@/components/ui";
+import { Segmented, SectionLabel, EmptyNote, Tag, ProductPhoto, Badge } from "@/components/ui";
+import { FilterSheet, AppliedFilterTags, fsActiveCount, CAT_FILTER_OPTS, type FsField, type FsValues } from "@/components/FilterSheet";
 import { useUser } from "@/lib/auth-context";
-import { ADD_CATEGORIES } from "@/lib/catalog";
 import { fmtEventWhen } from "./_date";
 
-// v8 chips read the SINGULAR chipLabel (data.jsx) — only figures differs from label.
-const CHIP_LABEL: Record<string, string> = { figures: "Action Figure" };
-
-type PriceFilter = "all" | "free" | "paid";
-type RsvpFilter = "all" | "going" | "interested";
-
-/* DV8 §3#16 — v8's WINNING FilterChip definition (Rewards.jsx:564-578, same local
-   copy as db/page.tsx), extended with an optional leading icon for the Interested
-   star (v8 EventsView.jsx:189). */
-function FilterChip({ active, onClick, children, icon }: {
-  active?: boolean; onClick: () => void; children: React.ReactNode; icon?: React.ReactNode;
-}) {
-  return (
-    <button type="button" onClick={onClick} style={{
-      display: "inline-flex", alignItems: "center", gap: 5,
-      padding: "7px 14px", borderRadius: 999, cursor: "pointer", transition: "all 120ms",
-      border: `1px solid ${active ? "var(--ink)" : "var(--border)"}`,
-      background: active ? "var(--ink)" : "var(--paper)", color: active ? "var(--paper)" : "var(--ink-mute)",
-      fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12.5, whiteSpace: "nowrap", lineHeight: 1.2,
-    }}>
-      {icon}
-      {children}
-    </button>
-  );
-}
+// v9 EventsView: the shared filter sheet — RSVP, Price, Category, all multi-select
+// (picking both Free and Paid = any). Full category names, as in v9 CAT_FILTER_OPTS.
+const EV_DEF: FsValues = { rsvp: [], price: [], cats: [] };
+const EV_FIELDS: FsField[] = [
+  { id: "rsvp", label: "RSVP", type: "multi", options: [{ id: "going", label: "Going" }, { id: "interested", label: "Interested" }] },
+  { id: "price", label: "Price", type: "multi", options: [{ id: "free", label: "Free" }, { id: "paid", label: "Paid" }] },
+  { id: "cats", label: "Category", type: "multi", options: CAT_FILTER_OPTS },
+];
 
 /* v8 shared.jsx IconLabel — rose-tint icon box beside a mono micro-label. */
 function IconLabel({ icon: Icon, children, style }: { icon: React.ComponentType<{ size?: number; strokeWidth?: number; style?: React.CSSProperties }>; children: React.ReactNode; style?: React.CSSProperties }) {
@@ -74,14 +57,8 @@ export default function EventsPage() {
   const [mine, setMine] = useState<ApiEvent[] | null>(null);
   const [mineLoading, setMineLoading] = useState(false);
   const [q, setQ] = useState("");
-  const [evCats, setEvCats] = useState<string[]>([]);
-  // v8 EventsView (Sep-13) filter sheet — applied values + drafts seeded on open.
-  const [priceFilter, setPriceFilter] = useState<PriceFilter>("all");
-  const [rsvpFilter, setRsvpFilter] = useState<RsvpFilter>("all");
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [draftEvCats, setDraftEvCats] = useState<string[]>([]);
-  const [draftPriceFilter, setDraftPriceFilter] = useState<PriceFilter>("all");
-  const [draftRsvpFilter, setDraftRsvpFilter] = useState<RsvpFilter>("all");
+  const [ef, setEf] = useState<FsValues>(EV_DEF);
+  const [sheet, setSheet] = useState<string | null>(null); // null | "all" | a field id
 
   // Public (active) events — split into upcoming / past client-side, as the design does.
   // upcoming=false: this page owns the Past tab, so it wants the full set (the
@@ -97,11 +74,7 @@ export default function EventsPage() {
   // handler on first open (not an effect, to avoid synchronous setState-in-effect).
   const openTab = (v: TabId) => {
     setTab(v);
-    // ⚖ v8 EventsView.jsx:96 resets only evCats + priceFilter on tab change; leaving
-    // rsvpFilter silently armed looks like a prototype oversight — we reset all three.
-    setEvCats([]);
-    setPriceFilter("all");
-    setRsvpFilter("all");
+    setEf(EV_DEF); // v9: filters reset on tab change
     if (v === "hosting" && mine === null && !mineLoading) {
       setMineLoading(true);
       api.get<ApiEvent[]>("/events?scope=mine&limit=50")
@@ -110,13 +83,7 @@ export default function EventsPage() {
         .finally(() => setMineLoading(false));
     }
   };
-  const toggleEvCat = (id: string) =>
-    setEvCats((cs) => (cs.includes(id) ? cs.filter((x) => x !== id) : [...cs, id]));
-  const toggleDraftEvCat = (id: string) =>
-    setDraftEvCats((cs) => (cs.includes(id) ? cs.filter((x) => x !== id) : [...cs, id]));
-  const openSheet = () => { setDraftEvCats(evCats); setDraftPriceFilter(priceFilter); setDraftRsvpFilter(rsvpFilter); setSheetOpen(true); };
-  const applySheet = () => { setEvCats(draftEvCats); setPriceFilter(draftPriceFilter); setRsvpFilter(draftRsvpFilter); setSheetOpen(false); };
-  const clearSheet = () => { setDraftEvCats([]); setDraftPriceFilter("all"); setDraftRsvpFilter("all"); };
+  const openSheet = () => setSheet("all");
 
   const [now] = useState(() => Date.now());   // stable "now" for the upcoming/past split
   const myCity = (user?.city ?? "").toLowerCase();
@@ -124,13 +91,17 @@ export default function EventsPage() {
   // v4 search (title / city) + multi-category filter.
   const qMatch = (e: ApiEvent) =>
     !q || e.title.toLowerCase().includes(q.toLowerCase()) || (e.city ?? "").toLowerCase().includes(q.toLowerCase());
-  const catMatch = (e: ApiEvent) => evCats.length === 0 || e.categories.some((c) => evCats.includes(c));
   // "Free" mirrors how events/[id] derives priceLabel: paid ⇔ is_free === false
   // AND price > 0; anything else displays (and filters) as free.
   const isFreeEvent = (e: ApiEvent) => !(e.is_free === false && (e.price ?? 0) > 0);
-  const priceMatch = (e: ApiEvent) => priceFilter === "all" || (priceFilter === "free" ? isFreeEvent(e) : !isFreeEvent(e));
-  const rsvpMatch = (e: ApiEvent) => rsvpFilter === "all" || e.my_rsvp === rsvpFilter;
-  const activeFilterCount = evCats.length + (priceFilter !== "all" ? 1 : 0) + (rsvpFilter !== "all" ? 1 : 0);
+  const evMatch = (f: FsValues) => (e: ApiEvent) => {
+    const price = f.price as string[], rsvp = f.rsvp as string[], cats = f.cats as string[];
+    return (price.length === 0 || price.includes(isFreeEvent(e) ? "free" : "paid"))
+      && (rsvp.length === 0 || (!!e.my_rsvp && rsvp.includes(e.my_rsvp)))
+      && (cats.length === 0 || e.categories.some((c) => cats.includes(c)));
+  };
+  const fMatch = evMatch(ef);
+  const activeFilterCount = fsActiveCount(EV_FIELDS, ef, EV_DEF);
 
   const past = events.filter((e) => new Date(e.starts_at).getTime() < now);
 
@@ -146,8 +117,8 @@ export default function EventsPage() {
   const goingList = events.filter((e) => e.my_rsvp);
 
   // v8 — price/RSVP filters apply to Upcoming and Past; the Going tab stays search-only.
-  const filteredUpcoming = upcoming.filter((e) => qMatch(e) && catMatch(e) && priceMatch(e) && rsvpMatch(e));
-  const filteredPast = past.filter((e) => qMatch(e) && catMatch(e) && priceMatch(e) && rsvpMatch(e));
+  const filteredUpcoming = upcoming.filter((e) => qMatch(e) && fMatch(e));
+  const filteredPast = past.filter((e) => qMatch(e) && fMatch(e));
   const filteredGoing = goingList.filter(qMatch);
 
   const cityCount = myCity ? upcoming.filter((e) => e.city?.toLowerCase() === myCity).length : 0;
@@ -175,9 +146,9 @@ export default function EventsPage() {
             <button type="button" onClick={openSheet} aria-label={`Filters${activeFilterCount ? ` · ${activeFilterCount} active` : ""}`} style={{
               display: "flex", alignItems: "center", gap: 4, flexShrink: 0, padding: 0,
               background: "none", border: "none", cursor: "pointer",
-              color: activeFilterCount ? "var(--stamp-red-ink)" : "var(--slate-400)",
+              color: activeFilterCount ? "var(--stamp-red-ink)" : "var(--ink-mute)",
             }}>
-              <Filter size={17} strokeWidth={2} />
+              <SlidersHorizontal size={17} strokeWidth={2} />
               {activeFilterCount > 0 && <span style={{ fontFamily: "var(--font-mono)", fontSize: 12, fontWeight: 700 }}>{activeFilterCount}</span>}
             </button>
           </div>
@@ -189,17 +160,9 @@ export default function EventsPage() {
         </div>
         {/* row 2: tabs */}
         <Segmented options={TABS as unknown as { id: string; label: string }[]} value={tab} onChange={(v) => openTab(v as TabId)} />
-        {/* row 3 (v8 EventsView:97-102, Sep-13) — the full chip row moved into the filter
-            sheet; inline we echo only the SELECTED chips (tap removes) + Clear. */}
-        {(tab === "upcoming" || tab === "past") && evCats.length > 0 && (
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 7, marginTop: 10, paddingBottom: 2 }}>
-            {evCats.map((id) => (
-              <CategoryChip key={id} active onClick={() => toggleEvCat(id)}>
-                {CHIP_LABEL[id] ?? ADD_CATEGORIES.find((c) => c.id === id)?.label ?? id}
-              </CategoryChip>
-            ))}
-            <button onClick={() => setEvCats([])} style={{ background: "none", border: "none", padding: "4px 2px", cursor: "pointer", color: "var(--stamp-red-ink)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12.5 }}>Clear</button>
-          </div>
+        {/* row 3 (v9): applied filters as removable red tags; tap one to reopen it. */}
+        {(tab === "upcoming" || tab === "past") && (
+          <AppliedFilterTags fields={EV_FIELDS} value={ef} defaults={EV_DEF} onChange={setEf} onOpen={setSheet} style={{ marginTop: 10, paddingBottom: 2 }} />
         )}
       </div>
 
@@ -273,7 +236,7 @@ export default function EventsPage() {
             {filteredPast.map((ev) => <EventCard key={ev.id} event={ev} />)}
             {/* v8 EventsView:128 — the past tab's search-empty copy is its own string. */}
             {filteredPast.length === 0 && (
-              <EmptyNote>{q ? "No events match your search." : evCats.length ? "No past events in this category." : "No past events yet."}</EmptyNote>
+              <EmptyNote>{q ? "No events match your search." : activeFilterCount ? "No past events match these filters." : "No past events yet."}</EmptyNote>
             )}
           </div>
         </div>
@@ -332,42 +295,15 @@ export default function EventsPage() {
         </div>
       )}
 
-      {/* v8 EventsView:176-207 filter sheet, on OUR responsive sheet shell
-          (ReportSheet.tsx — bottom sheet on mobile, centered card on desktop). */}
-      {sheetOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
-          <div onClick={() => setSheetOpen(false)} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.4)" }} />
-          <div className="relative w-full" style={{ maxWidth: 480, maxHeight: "78%", overflowY: "auto", background: "var(--paper)", borderRadius: "20px 20px 0 0", padding: "10px 18px 20px", boxShadow: "var(--shadow-4)" }}>
-            <div style={{ width: 36, height: 4, borderRadius: 999, background: "var(--border-strong)", margin: "4px auto 14px" }} />
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
-              <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 17 }}>Filters</div>
-              <button type="button" onClick={clearSheet} style={{ border: "none", background: "none", cursor: "pointer", color: "var(--ink-faint)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13 }}>Clear</button>
-            </div>
-            <SectionLabel>RSVP</SectionLabel>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 9 }}>
-              <FilterChip active={draftRsvpFilter === "all"} onClick={() => setDraftRsvpFilter("all")}>All</FilterChip>
-              <FilterChip active={draftRsvpFilter === "going"} onClick={() => setDraftRsvpFilter("going")}>Going</FilterChip>
-              <FilterChip
-                active={draftRsvpFilter === "interested"}
-                onClick={() => setDraftRsvpFilter("interested")}
-                icon={<Star size={13} fill={draftRsvpFilter === "interested" ? "currentColor" : "none"} />}
-              >Interested</FilterChip>
-            </div>
-            <div style={{ marginTop: 20 }}><SectionLabel>Price</SectionLabel></div>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 9 }}>
-              <FilterChip active={draftPriceFilter === "all"} onClick={() => setDraftPriceFilter("all")}>All</FilterChip>
-              <FilterChip active={draftPriceFilter === "free"} onClick={() => setDraftPriceFilter("free")}>Free</FilterChip>
-              <FilterChip active={draftPriceFilter === "paid"} onClick={() => setDraftPriceFilter("paid")}>Paid</FilterChip>
-            </div>
-            <div style={{ marginTop: 20 }}><SectionLabel>Category</SectionLabel></div>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 9 }}>
-              {ADD_CATEGORIES.map((c) => (
-                <FilterChip key={c.id} active={draftEvCats.includes(c.id)} onClick={() => toggleDraftEvCat(c.id)}>{CHIP_LABEL[c.id] ?? c.label}</FilterChip>
-              ))}
-            </div>
-            <Button variant="dark" size="block" style={{ marginTop: 22 }} onClick={applySheet}>Apply filters</Button>
-          </div>
-        </div>
+      {/* v9 shared filter sheet; live count = events on the current tab that match. */}
+      {sheet && (
+        <FilterSheet
+          fields={EV_FIELDS} value={ef} defaults={EV_DEF} focus={sheet}
+          countFor={(d) => (tab === "past" ? past : upcoming).filter((e) => qMatch(e) && evMatch(d)(e)).length}
+          noun={["event", "events"]}
+          onApply={(v) => { setEf(v); setSheet(null); }}
+          onClose={() => setSheet(null)}
+        />
       )}
     </div>
   );

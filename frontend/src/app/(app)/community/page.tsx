@@ -3,17 +3,13 @@
 import { HomeTabs } from "@/components/HomeTabs";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Search, PlusCircle, Users, Compass, X, Filter } from "lucide-react";
+import { Search, PlusCircle, Users, Compass, X, SlidersHorizontal } from "lucide-react";
 import { api } from "@/lib/api";
 import { ApiCommunity } from "@/components/cards";
-import { EmptyNote, Button, Segmented, SectionLabel } from "@/components/ui";
+import { EmptyNote, Button, Segmented } from "@/components/ui";
+import { FilterSheet, AppliedFilterTags, fsActiveCount, CAT_FILTER_OPTS, type FsField, type FsValues } from "@/components/FilterSheet";
 import { CommunityCard } from "@/components/cards";
-import { ADD_CATEGORIES } from "@/lib/catalog";
 import { fireToast } from "@/components/gamification";
-
-// v4 CommunityView filter maps the global CATEGORIES with chipLabel (incl. TCG).
-// ADD_CATEGORIES is that 5-category list in v4 order. Kept in lockstep.
-const CATEGORIES = ADD_CATEGORIES;
 
 // QA2 — pins live in localStorage (client-only) so keeping a community on top costs
 // zero DB/memory. Pins float above whatever sort the filter sheet applies.
@@ -46,21 +42,13 @@ const SORT_FNS: Record<Sort, (a: ApiCommunity, b: ApiCommunity) => number> = {
   name: (a, b) => a.name.localeCompare(b.name),
 };
 
-/* DV8 §3#16 — v8's winning FilterChip definition, copied from db/page.tsx:107 (which
-   carries the full provenance): r999, pad '7px 14px', fw600; idle = paper bg, ink-mute
-   text, plain --border. Active stays solid ink. */
-function FilterChip({ active, onClick, children }: { active?: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button type="button" onClick={onClick} style={{
-      padding: "7px 14px", borderRadius: 999, cursor: "pointer", transition: "all 120ms",
-      border: `1px solid ${active ? "var(--ink)" : "var(--border)"}`,
-      background: active ? "var(--ink)" : "var(--paper)", color: active ? "var(--paper)" : "var(--ink-mute)",
-      fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12.5, whiteSpace: "nowrap", lineHeight: 1.2,
-    }}>
-      {children}
-    </button>
-  );
-}
+// v9 CommunityView: the shared filter sheet. Sort lives IN the sheet here (single
+// pick, also shown as an applied tag) because the hub has no results-count row.
+const COM_DEF: FsValues = { sort: "members", cats: [] };
+const COM_FIELDS: FsField[] = [
+  { id: "sort", label: "Sort by", type: "single", options: [{ id: "members", label: "Most members" }, { id: "newest", label: "Newest" }, { id: "name", label: "Name (A–Z)" }] },
+  { id: "cats", label: "Category", type: "multi", options: CAT_FILTER_OPTS },
+];
 
 function CommunityPageInner() {
   const router = useRouter();
@@ -72,24 +60,17 @@ function CommunityPageInner() {
   const selectTab = (t: Tab) =>
     router.replace(t === "discover" ? "/community?tab=discover" : "/community", { scroll: false });
 
-  const [cats, setCats] = useState<string[]>([]); // [] = all
-  const [sort, setSort] = useState<Sort>("members");
+  const [cf, setCf] = useState<FsValues>(COM_DEF);
+  const cats = cf.cats as string[]; // [] = all
+  const sort = cf.sort as Sort;
   const [q, setQ] = useState(""); // v8 in-page search — filters both lists locally
   const [communities, setCommunities] = useState<ApiCommunity[]>([]);
   const [pins, setPins] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // v8 Sep-13 filter sheet (CommunityView.jsx:13-21) — drafts seeded on open;
-  // backdrop dismiss abandons them, Apply commits. One cats/sort state serves both tabs.
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [draftCats, setDraftCats] = useState<string[]>([]);
-  const [draftSort, setDraftSort] = useState<Sort>("members");
-  const toggleDraftCat = (id: string) =>
-    setDraftCats((cs) => (cs.includes(id) ? cs.filter((x) => x !== id) : [...cs, id]));
-  const openSheet = () => { setDraftCats(cats); setDraftSort(sort); setSheetOpen(true); };
-  const applySheet = () => { setCats(draftCats); setSort(draftSort); setSheetOpen(false); };
-  const clearSheet = () => { setDraftCats([]); setDraftSort("members"); };
-  const activeFilterCount = cats.length + (sort !== "members" ? 1 : 0);
+  const [sheet, setSheet] = useState<string | null>(null); // null | "all" | a field id
+  const openSheet = () => setSheet("all");
+  const activeFilterCount = fsActiveCount(COM_FIELDS, cf, COM_DEF);
 
   // v8 Sep-20 (Nav.jsx PIN_LIMIT) — at most 3 pins; a blocked 4th explains itself.
   const PIN_LIMIT = 3;
@@ -185,10 +166,10 @@ function CommunityPageInner() {
               style={{
                 display: "flex", alignItems: "center", gap: 4, flexShrink: 0, padding: 0,
                 background: "none", border: "none", cursor: "pointer",
-                color: activeFilterCount ? "var(--stamp-red-ink)" : "var(--slate-400)",
+                color: activeFilterCount ? "var(--stamp-red-ink)" : "var(--ink-mute)",
               }}
             >
-              <Filter size={17} strokeWidth={2} />
+              <SlidersHorizontal size={17} strokeWidth={2} />
               {activeFilterCount > 0 && <span style={{ fontFamily: "var(--font-mono)", fontSize: 12, fontWeight: 700 }}>{activeFilterCount}</span>}
             </button>
           </div>
@@ -196,6 +177,9 @@ function CommunityPageInner() {
             Create
           </Button>
         </div>
+
+        {/* v9: applied filters as removable red tags; tap one to reopen it. */}
+        <AppliedFilterTags fields={COM_FIELDS} value={cf} defaults={COM_DEF} onChange={setCf} onOpen={setSheet} style={{ marginTop: 10 }} />
 
         {/* QA2 — Discover / Joined as explicit tabs so Discover stays reachable after you've
             joined several communities; the tab is URL-backed so back-navigation restores it.
@@ -246,7 +230,7 @@ function CommunityPageInner() {
               /* v8 (CommunityView.jsx:90) exact copy. */
               <EmptyNote>
                 {cats.length > 0
-                  ? "No communities in this category yet."
+                  ? "No communities in these categories yet."
                   : "You haven't joined any communities yet — check Discover."}
               </EmptyNote>
             )}
@@ -260,7 +244,7 @@ function CommunityPageInner() {
             {discover.length === 0 && (
               <EmptyNote>
                 {cats.length > 0
-                  ? "No communities in this category yet."
+                  ? "No communities in these categories yet."
                   : "You've joined everything — check back soon."}
               </EmptyNote>
             )}
@@ -268,58 +252,23 @@ function CommunityPageInner() {
         </div>
       )}
 
-      {/* v8 CommunityView.jsx:102-129 — the filter sheet. Shell follows our responsive
-          sheet convention (ReportSheet: bottom sheet on mobile, centered on sm+)
-          rather than v8's mobile-only bottom sheet. */}
-      {sheetOpen && (
-        <div
-          onClick={() => setSheetOpen(false)}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center"
-          style={{ background: "rgba(0,0,0,0.4)" }}
-        >
-          <div
-            role="dialog"
-            aria-label="Filters"
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: "100%", maxWidth: 480, maxHeight: "78%", overflowY: "auto",
-              background: "var(--paper)", borderRadius: "20px 20px 0 0",
-              padding: "10px 18px 20px", boxShadow: "var(--shadow-4)",
-            }}
-          >
-            <div style={{ width: 36, height: 4, borderRadius: 999, background: "var(--border-strong)", margin: "4px auto 14px" }} />
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
-              <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 17 }}>Filters</div>
-              <button
-                type="button"
-                onClick={clearSheet}
-                style={{ border: "none", background: "none", cursor: "pointer", color: "var(--ink-faint)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13 }}
-              >
-                Clear
-              </button>
-            </div>
-
-            <SectionLabel>Sort by</SectionLabel>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 9 }}>
-              <FilterChip active={draftSort === "members"} onClick={() => setDraftSort("members")}>Most members</FilterChip>
-              <FilterChip active={draftSort === "newest"} onClick={() => setDraftSort("newest")}>Newest</FilterChip>
-              <FilterChip active={draftSort === "name"} onClick={() => setDraftSort("name")}>Name (A–Z)</FilterChip>
-            </div>
-
-            <div style={{ marginTop: 20 }}><SectionLabel>Category</SectionLabel></div>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 9 }}>
-              {CATEGORIES.map((c) => (
-                <FilterChip key={c.id} active={draftCats.includes(c.id)} onClick={() => toggleDraftCat(c.id)}>
-                  {c.chipLabel}
-                </FilterChip>
-              ))}
-            </div>
-
-            <Button variant="dark" size="block" style={{ marginTop: 22 }} onClick={applySheet}>
-              Apply filters
-            </Button>
-          </div>
-        </div>
+      {/* v9 shared filter sheet; live count = communities on the current tab (or the
+          search results) that match the draft. */}
+      {sheet && (
+        <FilterSheet
+          fields={COM_FIELDS} value={cf} defaults={COM_DEF} focus={sheet} subtitle="Communities"
+          noun={["community", "communities"]}
+          countFor={(d) => {
+            const dc = d.cats as string[];
+            const inCat = (c: ApiCommunity) => dc.length === 0 || dc.includes(c.category);
+            const isMine = (c: ApiCommunity) => c.is_member || c.is_founder;
+            return communities.filter((c) => inCat(c) && (qNorm
+              ? (c.name.toLowerCase().includes(qNorm) || (c.short_desc ?? c.description ?? "").toLowerCase().includes(qNorm))
+              : tab === "joined" ? isMine(c) : !isMine(c))).length;
+          }}
+          onApply={(v) => { setCf(v); setSheet(null); }}
+          onClose={() => setSheet(null)}
+        />
       )}
     </div>
   );
