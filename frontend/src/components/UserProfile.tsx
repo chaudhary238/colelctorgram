@@ -141,6 +141,8 @@ interface RawPost {
   // listing inline + the community the post went to. Null on plain posts.
   community_name?: string | null;
   ref_listing?: ApiRefListing | null;
+  /** v9 share-card snapshot — the card is the post's picture. */
+  share_card?: ApiPost["share_card"];
   // Viewer/author state the shared serializer also sends — passed through so the
   // profile's cards agree with the feed (liked hearts, badges, poll votes).
   community_id?: string | null;
@@ -1492,6 +1494,7 @@ function PostsTab({ posts, profile, isOwn }: { posts: RawPost[] | null; profile:
     ref_sku_brand: p.ref_sku_brand ?? null,
     community_name: p.community_name ?? null,
     ref_listing: p.ref_listing ?? null,
+    share_card: p.share_card ?? null,
     likes_count: p.likes_count,
     comments_count: p.comments_count,
     saves_count: p.saves_count,
