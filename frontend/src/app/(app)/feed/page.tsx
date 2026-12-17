@@ -30,7 +30,7 @@ import { api } from "@/lib/api";
 import { useUser, AuthUser } from "@/lib/auth-context";
 import { ApiPost, ApiListing, ApiEvent, ApiCommunity } from "@/components/cards";
 import { FeedGrid, type FeedItem } from "@/components/FeedTile";
-import { SuggestionCard, PeopleRow, readDismissed, writeDismissed, type RecKind, type SuggestedUser } from "@/components/FeedSuggestions";
+import { SuggestionCard, PeopleRow, readDismissed, writeDismissed, loadSuggested, type RecKind, type SuggestedUser } from "@/components/FeedSuggestions";
 import { cn } from "@/lib/utils";
 import { ADD_CATEGORIES } from "@/lib/catalog";
 import {
@@ -288,8 +288,6 @@ export default function FeedPage() {
     if (!secondaryReady) return;
     api.get<{ items: ApiListing[] }>("/listings?limit=4").then((l) => setListings(l?.items ?? [])).catch(console.error);
     api.get<ApiEvent[]>("/events?limit=2").then((e) => setEvents(e ?? [])).catch(() => {});
-    api.get<SuggestedUser[] | { items: SuggestedUser[] }>("/users/me/suggested?limit=3")
-      .then((d) => setSuggested(Array.isArray(d) ? d : d?.items ?? [])).catch(() => {});
     api.get<ApiCommunity[]>("/communities?limit=30").then((c) => setCommunities(c ?? [])).catch(() => {});
   }, [secondaryReady]);
   const hideRec = (k: RecKind) => setDismissed((d) => { const n = { ...d, [k]: true as const }; writeDismissed(n); return n; });
@@ -376,6 +374,17 @@ export default function FeedPage() {
     }
     return base;
   }, [posts, listings, tab, hideListings]);
+
+  // Collectors to follow load only when a card will actually show them: Latest once it
+  // has 6 tiles (the first card slot), or Following with fewer than 3 posts.
+  const needPeople = !loading && !dismissed.people && (tab === "foryou" ? stream.length >= 6 : tab === "following" && stream.length < 3);
+  const uid = user?.id;
+  useEffect(() => {
+    if (!needPeople || !uid) return;
+    let alive = true;
+    loadSuggested(uid).then((list) => { if (alive) setSuggested(list); }).catch(() => {});
+    return () => { alive = false; };
+  }, [needPeople, uid]);
 
   // Suggestion cards (Latest only): after every 6th tile, each kind once, in this order.
   const interests = user?.interests ?? [];

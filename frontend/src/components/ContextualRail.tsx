@@ -12,6 +12,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { announceFollow, onFollowChange } from "@/lib/followSync";
 import { useUser } from "@/lib/auth-context";
+import { loadSuggested, type SuggestedUser as FeedSuggestedUser } from "@/components/FeedSuggestions";
 import { useMediaQuery, useSecondaryReady } from "@/lib/loadOrder";
 import { Avatar, Money, ProductPhoto, toneVar } from "@/components/ui";
 import { ApiCommunity, ApiEvent, ApiListing } from "@/components/cards";
@@ -290,10 +291,7 @@ function CommunitiesWidget() {
 
 /* ── Suggested collectors (community, events, profile, default) ──── */
 
-interface SuggestedUser {
-  id: string; handle: string; name: string;
-  followers_count: number;
-}
+type SuggestedUser = FeedSuggestedUser;
 
 function SuggestedRow({ u, divider }: { u: SuggestedUser; divider?: boolean }) {
   const [following, setFollowing] = useState(false);
@@ -328,7 +326,7 @@ function SuggestedRow({ u, divider }: { u: SuggestedUser; divider?: boolean }) {
           @{u.handle}
         </Link>
         <div className="truncate text-xs text-[var(--ink-faint)]">
-          {u.followers_count.toLocaleString()} followers
+          {(u.followers_count ?? 0).toLocaleString()} followers
         </div>
       </div>
       <button onClick={toggleFollow} disabled={busy} className="shrink-0 font-bold text-[12.5px]"
@@ -341,11 +339,12 @@ function SuggestedRow({ u, divider }: { u: SuggestedUser; divider?: boolean }) {
 
 function SuggestedWidget() {
   const [users, setUsers] = useState<SuggestedUser[] | null>(null);
+  const uid = useUser().user?.id;
   useEffect(() => {
-    api.get<{ items: SuggestedUser[] }>("/users/me/suggested?limit=4")
-      .then((d) => setUsers(Array.isArray(d) ? d : d.items ?? []))
-      .catch(() => setUsers([]));
-  }, []);
+    if (!uid) return;
+    // Same daily draw as Home's card (its first 3 + one more), cached for the session.
+    loadSuggested(uid, 4).then(setUsers).catch(() => setUsers([]));
+  }, [uid]);
   if (!users?.length) return null;
   return (
     <Widget title="Suggested collectors" href="/search" linkLabel="Search">

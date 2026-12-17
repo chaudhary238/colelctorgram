@@ -29,6 +29,23 @@ export interface SuggestedUser {
 export type RecKind = "people" | "event" | "community";
 
 const DISMISS_KEY = "scorred:feedRecsHidden";
+
+/** Today's suggested collectors. The server draws the same set all day (seeded by you +
+ *  the IST date), so the browser keeps it for the session: one request per user per day
+ *  instead of one per feed load. Keyed by user, so a shared browser never mixes accounts. */
+export function loadSuggested(userId: string, limit = 3): Promise<SuggestedUser[]> {
+  const day = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10); // IST date
+  const key = `scorred:suggested:${userId}:${day}:${limit}`;
+  try {
+    const hit = sessionStorage.getItem(key);
+    if (hit) return Promise.resolve(JSON.parse(hit) as SuggestedUser[]);
+  } catch { /* storage unavailable: just fetch */ }
+  return api.get<SuggestedUser[]>(`/users/me/suggested?limit=${limit}`).then((d) => {
+    const list = Array.isArray(d) ? d : [];
+    try { sessionStorage.setItem(key, JSON.stringify(list)); } catch { /* ignore */ }
+    return list;
+  });
+}
 export function readDismissed(): Partial<Record<RecKind, true>> {
   if (typeof window === "undefined") return {};
   try { return JSON.parse(sessionStorage.getItem(DISMISS_KEY) || "{}"); } catch { return {}; }

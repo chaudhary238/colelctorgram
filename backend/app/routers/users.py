@@ -21,6 +21,7 @@ from app.models.post import Post, PostLike, PostSave
 from app.models.deal import Vouch, VouchRequest
 from app.models.community import Community, CommunityMember
 from app.services.blocks import blocked_user_ids, is_blocked_pair
+from app.services import suggestions
 from app.routers.communities import _community_dict
 from app.services.notifications import notify
 from app.services.gamification import (
@@ -248,42 +249,31 @@ async def get_my_referrals(
 async def get_suggested(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-    limit: int = 8,
+    limit: int = Query(8, ge=1, le=20),
 ):
-    """Return users with shared interests that the current user doesn't already follow."""
-    following_ids_q = await db.execute(
+    """Collectors to follow: a daily, per-user weighted draw from the people active in
+    the last 30 days (services/suggestions.py). Staff are never suggested."""
+    following_ids = set((await db.execute(
         select(Follow.following_id).where(
             Follow.follower_id == current_user.id,
             Follow.following_type == "user",
         )
-    )
-    following_ids = {row[0] for row in following_ids_q.all()}
-    following_ids.add(current_user.id)
+    )).scalars().all())
     # B-69: never suggest users in a block relationship with the viewer.
-    following_ids |= await blocked_user_ids(db, current_user.id)
+    exclude = following_ids | {current_user.id} | await blocked_user_ids(db, current_user.id)
 
-    stmt = (
+    picks = await suggestions.suggest(db, current_user, exclude, following_ids, limit)
+    if len(picks) >= limit:
+        return picks
+    # Small or quiet pool (early beta): top up with the most-followed non-staff accounts.
+    have = exclude | {c.id for c in picks}
+    extra = (await db.execute(
         select(User)
-        .where(User.id.not_in(following_ids))
-        .where(User.is_suspended == False)  # noqa: E712
+        .where(User.id.not_in(have), User.is_suspended.is_(False), User.is_admin.is_(False), User.banned_at.is_(None))
         .order_by(User.followers_count.desc())
-        .limit(limit)
-    )
-    if current_user.interests:
-        stmt = stmt.where(User.interests.overlap(current_user.interests))
-
-    result = await db.execute(stmt)
-    rows = result.scalars().all()
-    if not rows:
-        # Fallback: no interest overlap — return anyone not followed
-        result2 = await db.execute(
-            select(User)
-            .where(User.id.not_in(following_ids), User.is_suspended == False)  # noqa: E712
-            .order_by(User.followers_count.desc())
-            .limit(limit)
-        )
-        rows = result2.scalars().all()
-    return rows
+        .limit(limit - len(picks))
+    )).scalars().all()
+    return [*picks, *extra]
 
 
 @router.get("/me/vouch-candidates", response_model=list[FollowUserOut])
