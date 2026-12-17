@@ -17,10 +17,15 @@ export function cardLink(handle: string): string {
 
 /** Card photos load with crossOrigin so the PNG export can read them. The same photo is
  *  usually already in the browser cache from a plain <img> (no CORS headers stored), which
- *  would make the CORS load fail — so card photos get their own URL. */
+ *  would make the CORS load fail — so card photos get their own URL. Pass the ORIGINAL
+ *  file (cdnOriginal): resized copies don't carry CORS headers. */
 export function corsSrc(url: string): string {
   if (!/^https?:/.test(url)) return url; // blob: / data: from an upload
-  return `${url}${url.includes("?") ? "&" : "?"}scard=1`;
+  // Cloudflare caches ONE copy per URL (it ignores Vary: Origin), so the cached CORS
+  // header names whichever site asked first. Keying the URL by our host keeps beta and
+  // app.scorred.com from being served each other's copy.
+  const host = typeof window !== "undefined" ? window.location.host : "app";
+  return `${url}${url.includes("?") ? "&" : "?"}scard=${encodeURIComponent(host)}`;
 }
 
 /** 24-character typed headline (v9 HeadlineInput): tabs/newlines → space, no doubles. */

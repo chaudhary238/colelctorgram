@@ -41,6 +41,14 @@ export function cdnImg(url: string | null | undefined, width: number) {
   return resized(key, LADDER.find((w) => w >= width) ?? LADDER[LADDER.length - 1]);
 }
 
+/** The original file on media.scorred.com, never the resized copy. Share cards use this:
+ *  Cloudflare's resizing (/cdn-cgi/image/…) doesn't pass R2's CORS headers through, and
+ *  the PNG export can only read CORS-enabled images. Non-Scorred URLs pass through. */
+export function cdnOriginal(url: string): string {
+  const m = OURS.exec(url);
+  return m ? `${MEDIA}/${m[1]}` : url;
+}
+
 /** srcset for fluid images (pair with a SIZES entry); undefined when not resizable. */
 export function cdnSrcSet(url: string | null | undefined, widths: readonly number[] = [480, 960, 1200, 1600]) {
   const m = url ? OURS.exec(url) : null;

@@ -16,7 +16,7 @@ import { forwardRef, useEffect, useRef, useState } from "react";
 import { Medal, Star, Sprout, Flame, TrendingUp, Trophy, Zap, Award } from "lucide-react";
 import { TIER_VIS, BADGE_TIER } from "@/components/gamification";
 import { ShelfUnit } from "@/components/ShelfView";
-import { cdnImg } from "@/lib/cdn";
+import { cdnOriginal } from "@/lib/cdn";
 import { cardLink, corsSrc } from "@/lib/shareCard";
 
 /* ── snapshots (what a share-card post stores) ─────────────────────────── */
@@ -109,7 +109,7 @@ function Photo({ p, style }: { p: CardPhoto; style?: React.CSSProperties }) {
     <div style={{ width: "100%", height: "100%", background: TONES[p.tone] ?? TONES.ink, position: "relative", overflow: "hidden", ...style }}>
       {p.src && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={corsSrc(cdnImg(p.src, 960))} alt="" crossOrigin="anonymous" draggable={false}
+        <img src={corsSrc(cdnOriginal(p.src))} alt="" crossOrigin="anonymous" draggable={false}
           onError={(e) => { e.currentTarget.style.display = "none"; }}
           style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
       )}

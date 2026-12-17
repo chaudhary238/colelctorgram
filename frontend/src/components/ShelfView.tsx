@@ -10,7 +10,7 @@
 import { useRouter } from "next/navigation";
 import { Pin } from "lucide-react";
 import { ProductPhoto, EmptyNote } from "@/components/ui";
-import { cdnImg } from "@/lib/cdn";
+import { cdnOriginal } from "@/lib/cdn";
 import { corsSrc } from "@/lib/shareCard";
 
 const SHV_CSS = `
@@ -69,7 +69,7 @@ export function ShelfUnit({ items, onOpen, plain }: { items: ShelfItem[]; onOpen
                   <div className="shv-frm">
                     <ProductPhoto tone={it.tone} ratio="1/1.32" rounded={0}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      {it.image && <img src={corsSrc(cdnImg(it.image, 480))} alt="" crossOrigin="anonymous" onError={(e) => { e.currentTarget.style.display = "none"; }} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />}
+                      {it.image && <img src={corsSrc(cdnOriginal(it.image))} alt="" crossOrigin="anonymous" onError={(e) => { e.currentTarget.style.display = "none"; }} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />}
                     </ProductPhoto>
                   </div>
                   <div className="shv-stand" />
