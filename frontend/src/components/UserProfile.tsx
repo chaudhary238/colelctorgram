@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import {
   LayoutGrid, BarChart3, CalendarDays, Eye, EyeOff, Clock,
   MessageCircle, CirclePlus, ShieldCheck, Star, Camera, Lock,
-  MoreHorizontal, Check, ChevronRight, Menu, SlidersHorizontal,
+  MoreHorizontal, Check, Menu, SlidersHorizontal,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { announceFollow } from "@/lib/followSync";
@@ -396,7 +396,8 @@ export function UserProfile({ handle, isOwn }: UserProfileProps) {
       {/* Identity header */}
       <div style={{ padding: "18px 16px 0" }}>
         {/* avatar + 3 key stat tiles */}
-        <div style={{ display: "flex", gap: 18, alignItems: "center" }}>
+        {/* v9 [6]: on small phones (<360px) the avatar/stats gap tightens 18 → 10. */}
+        <div className="gap-[18px] max-[359px]:gap-[10px]" style={{ display: "flex", alignItems: "center" }}>
           <div style={{ flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center" }}>
             <div style={{ position: "relative" }}>
               {isOwn ? (
@@ -435,29 +436,42 @@ export function UserProfile({ handle, isOwn }: UserProfileProps) {
               // three stat buttons share the width equally; nesting them skewed the first.
               <Fragment key={label}>
                 {i > 0 && <span style={{ width: 1, alignSelf: "center", height: 30, background: "var(--border)", flexShrink: 0 }} />}
+                <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center" }}>
                 <button
                   onClick={onClick}
                   title={n.toLocaleString("en-IN")}
-                  style={{ flex: 1, minWidth: 0, background: "none", border: "none", padding: "4px 4px", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}
+                  style={{ width: "100%", minWidth: 0, background: "none", border: "none", padding: "4px 2px", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}
                 >
                   {/* v8 writes color var(--s900) — an undefined token (typo of --slate-900); we render the intended slate-900. */}
                   <span style={{ fontFamily: "var(--font-display)", fontWeight: 800, fontSize: 18, color: "var(--slate-900)", lineHeight: 1, letterSpacing: "-0.03em", fontFeatureSettings: '"tnum" 1', whiteSpace: "nowrap" }}>
                     {compactNum(n)}
                   </span>
-                  <span style={{ fontSize: 9, fontWeight: 600, color: "var(--slate-400)", letterSpacing: "0.06em", textTransform: "uppercase", whiteSpace: "nowrap" }}>{label}</span>
+                  {/* v9 [6]: 10px slate-500 (9px, no tracking below 360px) so Followers / Following don't touch. */}
+                  <span className="text-[10px] tracking-[0.03em] max-[359px]:text-[9px] max-[359px]:tracking-normal" style={{ fontWeight: 600, color: "var(--slate-500)", textTransform: "uppercase", whiteSpace: "nowrap" }}>{label}</span>
                 </button>
+                {/* v9 [2]: "Request a vouch" became "+ Ask" under the Vouches count. */}
+                {isOwn && label === "Vouches" && (
+                  <button type="button" onClick={() => setShowVouchRequest(true)} aria-label="Request a vouch"
+                    style={{ marginTop: -1, background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: "var(--font-body)", fontSize: 11.5, fontWeight: 700, color: "var(--verified-teal)" }}>
+                    + Ask
+                  </button>
+                )}
+                </div>
               </Fragment>
             ))}
           </div>
         </div>
 
-        {/* name + menu, then the badge shelf on its OWN row (v8 25-Aug — the shelf
-            no longer squeezes the name), then handle · city · presence, then bio */}
+        {/* v9 [2] (founder 2026-12-17, reverses v8 25-Aug): the badges sit on the NAME line,
+            beside ☰, saving a row. A long name pushes badges + ☰ onto the next line, right-
+            aligned. Then handle · city · presence, then bio. */}
         <div style={{ marginTop: 14 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <div style={{ flex: 1, minWidth: 0, fontFamily: "var(--font-display)", fontWeight: 800, fontSize: 20, letterSpacing: "-0.025em", color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "6px 10px" }}>
+            <div style={{ minWidth: 0, fontFamily: "var(--font-display)", fontWeight: 800, fontSize: 20, letterSpacing: "-0.025em", color: "var(--ink)", lineHeight: 1.2 }}>
               {profile.name}
             </div>
+            <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
+            <BadgeShelf handle={profile.handle} />
             {isOwn ? (
               // ≡ → the account drawer. NOT mobile-only any more: v7's latest batch deleted
               // the Refer/Settings squares beside the rank card and moved that whole set in
@@ -479,11 +493,9 @@ export function UserProfile({ handle, isOwn }: UserProfileProps) {
               // pages have no such chrome on desktop, so it lives here next to the name.
               <IconButton icon={<MoreHorizontal size={18} />} onClick={() => setShowMore(true)} />
             )}
+            </div>
           </div>
-          {/* Season-badge shelf (GM-14) — renders null when the user has no badges,
-              so no reserved row appears for badge-less profiles. */}
-          <BadgeShelf handle={profile.handle} style={{ marginTop: 8 }} />
-          <div style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 3, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 4, flexWrap: "wrap" }}>
             <span style={{ fontSize: 13, color: "var(--slate-400)" }}>
               @{profile.handle}{placeLabel(profile) ? ` · ${placeLabel(profile)}` : ""}
             </span>
@@ -498,23 +510,6 @@ export function UserProfile({ handle, isOwn }: UserProfileProps) {
             <div style={{ fontSize: 13.5, color: "var(--ink-soft)", lineHeight: 1.55, marginTop: 7 }}>{profile.bio}</div>
           )}
         </div>
-
-        {/* Request a vouch — own profile only. The Messages button that shared this row
-            left My Space in v9 [3] (founder 2026-12-17): Messages has its own header icon
-            with the unread count. (v9 also turns this into "+ Ask" under the Vouches
-            count — that lands with the My Space rebuild.) */}
-        {isOwn && (
-          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-            <button
-              onClick={() => setShowVouchRequest(true)}
-              style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", borderRadius: 11, background: "var(--verified-teal-soft)", border: "1px solid var(--verified-teal)", cursor: "pointer", textAlign: "left" }}
-            >
-              <ShieldCheck size={16} style={{ color: "var(--verified-teal)", flexShrink: 0 }} />
-              <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, fontWeight: 600, color: "var(--verified-teal)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>Request a vouch</span>
-              <ChevronRight size={15} style={{ color: "var(--verified-teal)", opacity: 0.7, flexShrink: 0 }} />
-            </button>
-          </div>
-        )}
 
         {/* Collector rank card (GM-15) — "Earn points" + "Leaderboard" only. v7's latest
             batch deleted the Refer / Settings squares that used to sit alongside it

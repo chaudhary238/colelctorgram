@@ -17,10 +17,9 @@ import { useRouter } from "next/navigation";
 import {
   Box, Sparkles, Medal, Gem, Flame, Crown, Star, Camera, Heart,
   User, Shield, Calendar, MessageCircle, Gift, Zap, Database,
-  PlusCircle, CheckCircle2, Lock, ChevronRight, Trophy, type LucideIcon,
+  PlusCircle, CheckCircle2, Lock, ChevronRight, type LucideIcon,
 } from "lucide-react";
 import { api } from "@/lib/api";
-import { Button } from "@/components/ui";
 
 /* ── API payload types ──────────────────────────────────────────────────── */
 export interface TierInfo { id: string; name: string; at: number }
@@ -451,7 +450,7 @@ export function RewardCard({ handle, isMe }: { handle: string; isMe: boolean }) 
   }, [handle]);
   if (!d) return null;
 
-  const { tier, next, pct, need } = d.rank;
+  const { tier, pct } = d.rank;
   const tcolor = (TIER_VIS[tier.id] ?? TIER_VIS.rookie).color;
 
   // v8 Rewards.jsx :150 ("Rank Row" Option 1) — on someone ELSE's profile the full card
@@ -477,45 +476,28 @@ export function RewardCard({ handle, isMe }: { handle: string; isMe: boolean }) 
     );
   }
 
+  // v9 [2] (founder 2026-12-17): your own card is ONE slim row (rank, bar, XP, ›). Tapping it
+  // opens Rewards — daily check-in, ways to earn, the rank ladder and the leaderboard live
+  // there. The "+N this week" / "N XP to next" lines and the Earn points / Leaderboard
+  // buttons left the profile (Earn points is still in the ☰ drawer).
   return (
-    <div style={{ marginTop: 14, display: "flex", gap: 10, alignItems: "stretch" }}>
-      <div
-        style={{
-          flex: 1, minWidth: 0, borderRadius: 14, padding: "11px 13px",
-          background: `color-mix(in oklab, ${tcolor} 12%, var(--paper-soft))`,
-          border: `1px solid color-mix(in oklab, ${tcolor} 45%, var(--border))`,
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <TierBadge tierId={tier.id} size={34} />
-          <span style={{ flex: 1, minWidth: 0, fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 14.5, letterSpacing: "-0.01em", color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {tier.name}
-          </span>
-          <span style={{ flexShrink: 0, fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 16, color: "var(--ink)", fontFeatureSettings: '"tnum" 1' }}>
-            {fmt(d.xp)} <span style={{ fontSize: 9.5, fontWeight: 600, color: "var(--ink-soft)", letterSpacing: "0.08em" }}>XP</span>
-          </span>
-        </div>
-        <div style={{ height: 6, borderRadius: 999, background: "rgba(255,255,255,0.55)", overflow: "hidden", margin: "8px 0 5px" }}>
-          <div style={{ height: "100%", width: pct + "%", background: tcolor, borderRadius: 999, transition: "width 320ms var(--ease-out)" }} />
-        </div>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", fontSize: 11, gap: 8 }}>
-          <span style={{ color: "var(--ink-soft)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-            {next
-              ? <><b style={{ color: "var(--ink)", fontFamily: "var(--font-mono)" }}>{fmt(need)} XP</b> to {next.name}</>
-              : <span style={{ color: tcolor, fontWeight: 600 }}>Top rank reached</span>}
-          </span>
-          <span style={{ color: "var(--ink-soft)", fontFamily: "var(--font-mono)", whiteSpace: "nowrap", flexShrink: 0 }}>+{d.xp_week} this week</span>
-        </div>
-        <div style={{ display: "flex", gap: 7, marginTop: 10 }}>
-          {isMe && (
-            <Button size="sm" variant="dark" style={{ flex: 1, justifyContent: "center" }} icon={<Zap size={14} />}
-              onClick={() => router.push("/rewards")}>Earn points</Button>
-          )}
-          <Button size="sm" variant="secondary" style={{ flex: 1, justifyContent: "center", background: "var(--paper)", borderColor: tcolor }} icon={<Trophy size={14} />}
-            onClick={() => router.push("/leaderboard")}>Leaderboard</Button>
-        </div>
-      </div>
-    </div>
+    <button
+      onClick={() => router.push("/rewards")}
+      aria-label={`${tier.name}, ${fmt(d.xp)} XP. Open rewards and ways to earn XP`}
+      style={{
+        marginTop: 12, display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "9px 12px",
+        borderRadius: 14, border: `1px solid color-mix(in oklab, ${tcolor} 45%, var(--border))`,
+        background: `color-mix(in oklab, ${tcolor} 10%, var(--paper-soft))`, cursor: "pointer", fontFamily: "var(--font-body)", textAlign: "left",
+      }}
+    >
+      <TierBadge tierId={tier.id} size={28} />
+      <span style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 14, color: "var(--ink)", flexShrink: 0 }}>{tier.name}</span>
+      <span style={{ flex: 1, minWidth: 24, height: 6, borderRadius: 999, background: "rgba(0,0,0,0.08)", overflow: "hidden" }}>
+        <span style={{ display: "block", height: "100%", width: pct + "%", background: tcolor, borderRadius: 999, transition: "width 320ms var(--ease-out)" }} />
+      </span>
+      <span style={{ fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 13, color: "var(--ink)", flexShrink: 0, fontFeatureSettings: '"tnum" 1' }}>{fmt(d.xp)} XP</span>
+      <ChevronRight size={15} style={{ color: "var(--ink-mute)", flexShrink: 0 }} />
+    </button>
   );
 }
 
