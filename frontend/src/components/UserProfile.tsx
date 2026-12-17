@@ -522,18 +522,19 @@ export function UserProfile({ handle, isOwn }: UserProfileProps) {
             is why that drawer is no longer mobile-only. */}
         <RewardCard handle={profile.handle} isMe={isOwn} />
 
-        {/* actions — other people's profiles only */}
+        {/* actions — other people's profiles only. v9 [8] button rule: Follow is the main
+            action (red); Message and Vouch are outlines. */}
         {isOwn ? null : (
           <div style={{ display: "flex", flexDirection: "column", gap: 9, marginTop: 14 }}>
             <div style={{ display: "flex", gap: 9 }}>
-              <Button variant={isFollowing ? "secondary" : "dark"} style={{ flex: 1, justifyContent: "center" }} disabled={followLoading} onClick={toggleFollow}>
+              <Button variant={isFollowing ? "secondary" : "primary"} style={{ flex: 1, justifyContent: "center" }} disabled={followLoading} onClick={toggleFollow}>
                 {isFollowing ? "Following" : "Follow"}
               </Button>
-              <Button variant="dark" style={{ flex: 1, justifyContent: "center" }} icon={<MessageCircle size={16} />} onClick={startMessage}>Message</Button>
+              <Button variant="secondary" style={{ flex: 1, justifyContent: "center", background: "var(--paper)", color: "var(--ink)" }} icon={<MessageCircle size={16} />} onClick={startMessage}>Message</Button>
             </div>
             <Button
-              variant={profile.my_vouch ? "secondary" : "teal"}
-              style={{ width: "100%", justifyContent: "center", ...(profile.my_vouch ? { borderColor: "var(--verified-teal)", color: "var(--verified-teal)" } : null) }}
+              variant="secondary"
+              style={{ width: "100%", justifyContent: "center", background: "var(--paper)", borderColor: "var(--verified-teal)", color: "var(--verified-teal)" }}
               icon={profile.my_vouch ? <Check size={17} strokeWidth={2.6} /> : <ShieldCheck size={17} strokeWidth={2} />}
               onClick={() => setShowVouchGive(true)}
             >

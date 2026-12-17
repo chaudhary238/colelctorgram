@@ -723,7 +723,7 @@ export default function ItemDetailPage() {
             </button>
           ) : (
             // v8 :86-89 — your own wish (or intel seed) converts with one tap.
-            <button onClick={() => setStatus("owned")} disabled={statusBusy} style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 48, borderRadius: 13, background: "var(--ink)", color: "var(--paper)", border: "none", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 15, cursor: statusBusy ? "wait" : "pointer" }}>
+            <button onClick={() => setStatus("owned")} disabled={statusBusy} style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 48, borderRadius: 13, background: "var(--stamp-red)", /* v9 [8] main action = red */ color: "var(--paper)", border: "none", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 15, cursor: statusBusy ? "wait" : "pointer" }}>
               <PlusCircle size={18} /> I own this now
             </button>
           )
@@ -739,7 +739,7 @@ export default function ItemDetailPage() {
                 </Link>
               ) : (
                 /* v8 :75-78 — dark quick-add with the plus-circle glyph. */
-                <button onClick={addToCollection} disabled={adding} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 48, borderRadius: 13, background: "var(--ink)", color: "var(--paper)", border: "none", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 15, cursor: adding ? "wait" : "pointer" }}>
+                <button onClick={addToCollection} disabled={adding} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 48, borderRadius: 13, background: "var(--stamp-red)", /* v9 [8] main action = red */ color: "var(--paper)", border: "none", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 15, cursor: adding ? "wait" : "pointer" }}>
                   <PlusCircle size={18} /> {adding ? "Adding…" : "I own this too"}
                 </button>
               );

@@ -196,14 +196,14 @@ export default function DbEntryPage() {
 
       <div className="ch-cta-bar">
         <div style={{ display: "flex", gap: 10 }}>
-            {/* v8 ItemDetail :63-89 — one dark button that quick-adds. Fresh viewers read
+            {/* v9 [8]: the main action is RED (was dark, v8 ItemDetail :63-89) — one button that quick-adds. Fresh viewers read
                 "Add to collection"; a wishlist or DB-contribution row reads "I own this now"
                 (both convert to an owned copy; finish via the ownership card's gap rows). */}
             <button
               type="button"
               onClick={quickAddOwned}
               disabled={adding}
-              style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 48, borderRadius: 13, border: "none", background: "var(--ink)", color: "var(--paper)", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 15, cursor: adding ? "wait" : "pointer" }}
+              style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 48, borderRadius: 13, border: "none", background: "var(--stamp-red)", color: "var(--paper)", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 15, cursor: adding ? "wait" : "pointer" }}
             >
               {/* v8 :64/:75 — the CTA glyph is the plus-CIRCLE, not a bare plus. */}
               <PlusCircle size={18} /> {adding ? "Adding…" : entry.viewer_item ? "I own this now" : "Add to collection"}

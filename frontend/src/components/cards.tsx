@@ -1860,7 +1860,8 @@ export function MarketCard({ listing }: { listing: ApiListing }) {
             onClick={messageSeller}
             style={{
               display: "flex", alignItems: "center", justifyContent: "center", gap: 6, marginTop: "auto", height: 34,
-              borderRadius: 11, background: "var(--ink)", color: "var(--paper)", cursor: dmBusy ? "default" : "pointer",
+              // v9 [8] button rule: secondary actions are outlines (was solid ink).
+              borderRadius: 11, background: "var(--paper)", color: "var(--ink)", border: "1px solid var(--border-strong)", cursor: dmBusy ? "default" : "pointer",
               fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12.5,
             }}
           >
