@@ -31,7 +31,7 @@ def fields_for(category: str) -> list[dict]:
 
 def options(category: str, field_id: str, game: str | None = None) -> list[str]:
     if category == "tcg" and field_id == "set":
-        return spec()["tcg_sets"].get(game or "", [OTHER])
+        return []  # data-driven (GET /catalogue/facets) — any stored set name is valid
     for f in fields_for(category):
         if f["id"] == field_id:
             return f["options"]
@@ -310,12 +310,11 @@ def map_entry(category: str, title: str | None, brand: str | None, scale: str | 
         game = TCG_GAMES.get(_n(a.get("game"))) or _exact("tcg", "game", a.get("game"))
         if game:
             f["game"] = game
-            st = a.get("set")
+            # Founder 2026-12-17: TCG sets are data-driven — keep the stored set name
+            # (lists come from the data, newest first), not v9's short list.
+            st = (a.get("set") or "").strip()
             if st:
-                sets = options("tcg", "set", game)
-                ns = _n(st)
-                hit = next((o for o in sets if o != OTHER and (_n(o) == ns or (len(_n(o)) > 5 and _n(o) in ns))), None)
-                f["set"] = hit or OTHER
+                f["set"] = st
         elif a.get("game"):
             f["game"] = OTHER
         prod = "Single card" if _SINGLE_RE.search(t) else _kw(f" {t} ", TCG_PRODUCTS)

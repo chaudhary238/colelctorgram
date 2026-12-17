@@ -1,5 +1,5 @@
 {
- "_doc": "Canonical database fields per category, from design_v9 DbSchema.jsx. Founder decision 2026-12-17: the v9 lists are canonical, and values outside them map to the closest option or to Other. The backend copy (app/data) and frontend copy (src/lib) are shared, and a test keeps them identical.",
+ "_doc": "Canonical database fields per category, from design_v9 DbSchema.jsx. Founder decision 2026-12-17: the v9 lists are canonical, and values outside them map to the closest option or to Other. The backend copy (app/data) and frontend copy (src/lib) are shared, and a test keeps them identical. Exception (founder 2026-12-17): TCG Set is data-driven — each game's list is the sets with real entries, newest first (GET /catalogue/facets), not v9's ~40.",
  "schema": {
   "figures": [
    {
@@ -520,62 +520,7 @@
    }
   ]
  },
- "tcg_sets": {
-  "Pokémon": [
-   "Mega Evolution",
-   "Destined Rivals",
-   "Journey Together",
-   "Prismatic Evolutions",
-   "Surging Sparks",
-   "Stellar Crown",
-   "Twilight Masquerade",
-   "Temporal Forces",
-   "Paldean Fates",
-   "Scarlet & Violet 151",
-   "Obsidian Flames",
-   "Other"
-  ],
-  "Magic: The Gathering": [
-   "Edge of Eternities",
-   "Final Fantasy",
-   "Tarkir: Dragonstorm",
-   "Aetherdrift",
-   "Foundations",
-   "Duskmourn",
-   "Bloomburrow",
-   "Modern Horizons 3",
-   "Outlaws of Thunder Junction",
-   "Other"
-  ],
-  "Yu-Gi-Oh!": [
-   "Alliance Insight",
-   "Supreme Darkness",
-   "Rage of the Abyss",
-   "Quarter Century Bonanza",
-   "25th Anniversary Rarity Collection",
-   "Other"
-  ],
-  "One Piece": [
-   "OP-01 Romance Dawn",
-   "OP-05 Awakening of the New Era",
-   "OP-07 500 Years in the Future",
-   "OP-09 Emperors in the New World",
-   "OP-10 Royal Blood",
-   "EB-01 Memorial Collection",
-   "PRB-01 Premium Booster",
-   "Other"
-  ],
-  "Disney Lorcana": [
-   "Archazia’s Island",
-   "Azurite Sea",
-   "Shimmering Skies",
-   "Ursula’s Return",
-   "Into the Inklands",
-   "Rise of the Floodborn",
-   "The First Chapter",
-   "Other"
-  ]
- },
+ "tcg_sets": {},
  "conditional": {
   "grade": {
    "when": "kitType",
@@ -590,7 +535,8 @@
    "is": "Single card"
   },
   "set": {
-   "dependsOn": "game"
+   "dependsOn": "game",
+   "source": "data"
   }
  }
 }

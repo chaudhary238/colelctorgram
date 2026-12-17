@@ -1,10 +1,11 @@
+import json
 import uuid
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, or_, func
+from sqlalchemy import case, select, or_, func
 
 from app.database import get_db
 from app.dependencies import get_current_user
@@ -48,7 +49,16 @@ def _hit(c: Catalogue, score: float | None = None) -> dict:
         "score": round(score, 3) if score is not None else None,
         # DV6-13 — Official = admin-blessed (a badge, not a gate); everything else is community.
         "is_verified": c.is_verified,
+        # v9: two public states. Scorred's own ingested entries (no submitter) count as
+        # reviewed (founder 2026-12-17); collector-added ones are pending until reviewed.
+        "reviewed": _reviewed(c),
+        # v9 public database fields (canonical values; catalogue_fields.json).
+        "fields": c.fields or {},
     }
+
+
+def _reviewed(c: Catalogue) -> bool:
+    return bool(c.is_verified or c.submitted_by is None)
 
 
 @router.get("/popular")
@@ -206,8 +216,11 @@ async def browse_catalogue(
     brand: Optional[str] = None,
     scale: Optional[str] = None,
     sort: str = Query("owned", pattern="^(owned|wishlisted|newest)$"),
+    fields: Optional[str] = Query(None, description='v9 field filters, JSON: {"line": ["Mafex"], "scale": ["1/12"]} — OR within a field, AND across fields'),
+    reviewed: bool = False,
+    not_owned: bool = False,
     page: int = Query(1, ge=1),
-    limit: int = Query(24, le=48),
+    limit: int = Query(20, le=48),
     db: AsyncSession = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
@@ -227,6 +240,11 @@ async def browse_catalogue(
     wishes_n = func.coalesce(wishes.c.n, 0)
 
     cats = _categories(category)  # comma-separated = OR across categories (DV7-08)
+    try:
+        raw = json.loads(fields) if fields else {}
+        field_filters = {str(k): [str(v) for v in vs] for k, vs in raw.items() if isinstance(vs, list) and vs}
+    except (ValueError, AttributeError):
+        raise HTTPException(status_code=422, detail="fields must be a JSON object of lists")
 
     def _filtered(stmt):
         stmt = stmt.where(Catalogue.status != "removed")
@@ -236,6 +254,13 @@ async def browse_catalogue(
             stmt = stmt.where(func.lower(Catalogue.brand) == brand.lower())
         if scale:
             stmt = stmt.where(Catalogue.scale == scale)
+        for fid, vals in field_filters.items():
+            stmt = stmt.where(Catalogue.fields[fid].astext.in_(vals))
+        if reviewed:
+            stmt = stmt.where(or_(Catalogue.is_verified.is_(True), Catalogue.submitted_by.is_(None)))
+        if not_owned and current_user:
+            stmt = stmt.where(Catalogue.sku.not_in(
+                select(Item.sku).where(Item.user_id == current_user.id, Item.sku.is_not(None), Item.status.in_(("owned", "preorder")))))
         if q and q.strip():
             pattern = f"%{q.strip().lower()}%"
             stmt = stmt.where(or_(
@@ -257,9 +282,9 @@ async def browse_catalogue(
     if sort == "wishlisted":
         order = [wishes_n.desc(), owners_n.desc()]
     elif sort == "newest":
-        # QA #15 — "newest" means latest ADDED to the database, not release year
-        # (year is free text and pushed year-less rows to the bottom).
-        order = [Catalogue.created_at.desc()]
+        # v9 (founder 2026-12-17, reverses QA #15): Newest = release year, newest first;
+        # rows without a year go last, newest-added first among equals.
+        order = [Catalogue.year.desc().nullslast()]
     else:  # owned — the default "most owned" ranking
         order = [owners_n.desc(), wishes_n.desc()]
     stmt = stmt.order_by(*order, Catalogue.created_at.desc()).offset((page - 1) * limit).limit(limit)
@@ -283,6 +308,29 @@ async def browse_catalogue(
             for c, o, w in rows
         ],
     }
+
+
+@router.get("/facets")
+async def catalogue_facets(db: AsyncSession = Depends(get_db)):
+    """v9 Database chips + TCG sets. `counts` = live entries per category (the short
+    count on each category chip). `tcg_sets` = per game, the sets that have entries,
+    newest first by their latest release date (founder 2026-12-17: data-driven list)."""
+    live = Catalogue.status != "removed"
+    counts = dict((await db.execute(
+        select(Catalogue.category, func.count()).where(live).group_by(Catalogue.category))).all())
+    game = Catalogue.fields["game"].astext
+    sset = Catalogue.fields["set"].astext
+    latest = func.max(Catalogue.attributes["release_date"].astext)
+    rows = (await db.execute(
+        select(game, sset, latest, func.count())
+        .where(live, Catalogue.category == "tcg", game.is_not(None), sset.is_not(None))
+        .group_by(game, sset)
+        .order_by(game, latest.desc().nullslast(), func.count().desc())
+    )).all()
+    sets: dict[str, list[dict]] = {}
+    for g, st, _latest, n in rows:
+        sets.setdefault(g, []).append({"id": st, "count": n})
+    return {"counts": counts, "tcg_sets": sets}
 
 
 @router.get("/{sku}")
@@ -361,6 +409,25 @@ async def get_catalogue_entry(
         "my_rating": my_rating,
         "created_at": entry.created_at.isoformat() if entry.created_at else None,
     }
+
+
+@router.get("/{sku}/prices")
+async def catalogue_prices(sku: str, db: AsyncSession = Depends(get_db)):
+    """v9 item page price strip — every collector's price (one each), never an average.
+    See services/catalogue_prices.py for the rules."""
+    from app.services.catalogue_prices import price_spread
+    paid = case((Item.status == "preorder", func.coalesce(Item.preorder_total, Item.value)), else_=Item.value)
+    latest = (
+        select(Item.user_id, paid.label("paid"),
+               func.row_number().over(partition_by=Item.user_id, order_by=Item.updated_at.desc()).label("rn"))
+        .where(Item.sku == sku, Item.status.in_(("owned", "preorder")), Item.value_currency == "INR")
+        .subquery()
+    )
+    prices = (await db.execute(select(latest.c.paid).where(latest.c.rn == 1))).scalars().all()
+    est = (await db.execute(select(Catalogue.est_retail_price).where(Catalogue.sku == sku))).scalar_one_or_none()
+    if est is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    return {**price_spread([p or 0 for p in prices]), "est": est or None}
 
 
 @router.get("/{sku}/people")
