@@ -36,6 +36,9 @@ export type FsField = {
   disabledNote?: (draft: FsValues) => string | null;
   /** Range with only an upper bound ("Max budget"). */
   maxOnly?: boolean;
+  /** Field only applies in some cases (v9 Database: Grade for Gunpla, Set once one Game
+      is picked). Hidden fields drop out of the sheet and their picks are cleared. */
+  showIf?: (draft: FsValues) => boolean;
 };
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -66,6 +69,7 @@ export function fsActiveCount(fields: FsField[], value: FsValues, defaults: FsVa
 export function fsPrune(fields: FsField[], d: FsValues): FsValues {
   const n = { ...d };
   for (const f of fields) {
+    if (f.showIf && !f.showIf(n)) { n[f.id] = f.type === "multi" ? [] : n[f.id]; continue; }
     if (f.type === "multi" && f.optionsFor) {
       const ok = new Set(optsOf(f, n).map((o) => o.id));
       n[f.id] = ((n[f.id] as string[]) ?? []).filter((x) => ok.has(x));
@@ -132,8 +136,9 @@ export function FilterSheet({
   const set = (id: string, v: FsValue) => setDraft((d) => ({ ...d, [id]: v }));
   const pruned = fsPrune(fields, draft);
   const prunedKey = JSON.stringify(pruned);
-  const toggles = fields.filter((f) => f.type === "toggle");
-  const rows = fields.filter((f) => f.type !== "toggle");
+  const shown = fields.filter((f) => !f.showIf || f.showIf(draft));
+  const toggles = shown.filter((f) => f.type === "toggle");
+  const rows = shown.filter((f) => f.type !== "toggle");
   const back = () => { setDrillId(null); setOptQ(""); };
 
   // Live count — debounced so typing a price doesn't fire a request per keystroke. Callers
