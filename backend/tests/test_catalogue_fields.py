@@ -182,3 +182,20 @@ async def test_own_pending_entry_edit_and_delete_rules(client, db):
     assert ok.status_code == 200 and ok.json()["fields"] == {"line": "Movie Masterpiece (MMS)"}
     await client.post(f"/v1/catalogue/{sku}/contributions", headers=other["headers"], json={"kind": "info", "note": "Has a bonus head"})
     assert (await client.delete(f"/v1/catalogue/{sku}/mine", headers=maker["headers"])).status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_add_to_database_keeps_clean_fields(client, db):
+    from app.models.catalogue import Catalogue
+    maker = await signup_verified(client, "fieldsmaker")
+    r = await client.post("/v1/items", headers=maker["headers"], json={
+        "custom_title": "Zeta Prime Unique Figure", "brand": "Tiny Indie Studio", "category": "figures", "status": "intel",
+        "cover_url": "https://img.test/cover.png",
+        "fields": {"brand": "Other", "line": "Mafex", "type": "Statue", "franchise": "Made Up IP", "scale": "1/6",
+                   "bogus": "x", "_new": {"brand": "Tiny Indie Studio"}}})
+    assert r.status_code == 201, r.text
+    assert r.json()["db_new_xp"] == 0                  # +50 only once reviewed (v9)
+    e = await db.get(Catalogue, r.json()["sku"])
+    await db.refresh(e)
+    assert e.fields == {"brand": "Other", "line": "Mafex", "type": "Statue", "franchise": "Original / Other", "scale": "1/6",
+                        "_new": {"franchise": "Made Up IP", "brand": "Tiny Indie Studio"}}

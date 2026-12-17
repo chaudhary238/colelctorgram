@@ -3,6 +3,13 @@
 /**
  * Add to database — contribute a NEW entry to the shared Scorred catalogue.
  *
+ * design_v9 ContributeItemForm (founder 2026-12-17): Title · Category · the category's
+ * fields (all mandatory, v9 closed lists — DbFieldInputs) · Estimated price* · Description*
+ * · Photos*. Brand/scale/year inputs are gone (Brand is a field; Year was dropped in v9).
+ * The +50 XP is paid once Scorred REVIEWS the entry, so the success screen is "Under review".
+ *
+ * (Earlier history below.)
+ *
  * A faithful port of design_v7's `ContributeItemForm` (app/ExploreView.jsx). Founder,
  * 2026-08-05: "design_v7 is simpler". It is — six fields and nothing else:
  *
@@ -25,7 +32,7 @@
  * "Hot Toys" / "hot toys" / "HotToys".
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Info, PlusCircle, X } from "lucide-react";
 import { api } from "@/lib/api";
@@ -33,9 +40,9 @@ import { track } from "@/lib/analytics";
 import { DetailHeader } from "@/components/DetailHeader";
 import { ProductPhoto, SectionLabel } from "@/components/ui";
 import { ImageUploader } from "@/components/ImageUploader";
-import { SuggestInput } from "@/components/SuggestInput";
-import { fireToast, fireXpToast } from "@/components/gamification";
-import { ADD_CATEGORIES, CAT_BRANDS, CAT_SCALES } from "@/lib/catalog";
+import { DbFieldInputs, dbFieldsPayload, dbMissing, type DbAttrs } from "@/components/DbFieldInputs";
+import { fireToast } from "@/components/gamification";
+import { ADD_CATEGORIES } from "@/lib/catalog";
 
 const DB_NEW_XP = 50;      // EARN_RULES.db_new — keep in step with the backend
 const PHOTO_MAX = 6;       // v7/v8: "At least 1 required · up to 6"
@@ -49,13 +56,6 @@ const field = (bad: boolean): React.CSSProperties => ({
 });
 
 // Same pill styling as the category chips above — QA #14 scale chips reuse it.
-const chip = (on: boolean): React.CSSProperties => ({
-  padding: "8px 13px", borderRadius: 999, cursor: "pointer",
-  border: `1px solid ${on ? "var(--ink)" : "var(--border-strong)"}`,
-  background: on ? "var(--ink)" : "var(--paper-soft)",
-  color: on ? "var(--paper)" : "var(--ink)",
-  fontFamily: "var(--font-body)", fontWeight: on ? 600 : 500, fontSize: 13, lineHeight: 1,
-});
 
 /** Section label with the required asterisk + inline "Required" once submit was tried. */
 function Req({ children, missing, tried }: { children: React.ReactNode; missing: boolean; tried: boolean }) {
@@ -73,9 +73,7 @@ export default function AddToDatabasePage() {
 
   const [title, setTitle] = useState("");
   const [cat, setCat] = useState("figures");
-  const [brand, setBrand] = useState("");
-  const [scale, setScale] = useState("");
-  const [year, setYear] = useState("");
+  const [attrs, setAttrs] = useState<DbAttrs>({});
   const [est, setEst] = useState("");
   const [desc, setDesc] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
@@ -88,27 +86,11 @@ export default function AddToDatabasePage() {
   const [done, setDone] = useState<{ itemId: string; sku: string | null; matched: boolean } | null>(null);
 
   const missTitle = !title.trim();
-  const missBrand = !brand.trim();
+  const missFields = dbMissing(cat, attrs).length > 0;
+  const missEst = !(Number(est) > 0);
+  const missDesc = !desc.trim();
   const missPhoto = photos.length < 1;
-  const invalid = missTitle || missBrand || missPhoto;
-
-  // QA #13 — canonical brands ∪ brands other contributors already added, so
-  // typing suggests existing spellings instead of minting near-duplicates.
-  const [apiBrands, setApiBrands] = useState<string[]>([]);
-  useEffect(() => {
-    api.get<{ brands: string[] }>(`/catalogue/brands?category=${cat}`)
-      .then((r) => setApiBrands(r.brands ?? []))
-      .catch(() => setApiBrands([]));
-  }, [cat]);
-  const brandOptions = useMemo(() => {
-    const canon = CAT_BRANDS[cat] ?? [];
-    const seen = new Set(canon.map((b) => b.toLowerCase()));
-    return [...canon, ...apiBrands.filter((b) => b && !seen.has(b.toLowerCase()))];
-  }, [cat, apiBrands]);
-  // QA #14 — scale becomes chips + "Other" (the /add/catalogue pattern) instead
-  // of free text; designer/tcg are scaleless (CAT_SCALES null).
-  const scaleChips = CAT_SCALES[cat] ?? null;
-  const [scaleIsOther, setScaleIsOther] = useState(false);
+  const invalid = missTitle || missFields || missEst || missDesc || missPhoto;
 
   async function submit() {
     // DV8 — invalid submit toasts, per v8 (ExploreView.jsx:402).
@@ -119,11 +101,13 @@ export default function AddToDatabasePage() {
     try {
       const item = await api.post<{ id: string; sku?: string | null; db_new_xp?: number; catalogue_matched?: boolean }>("/items", {
         custom_title: title.trim(),
-        brand: brand.trim(),
+        // Brand column: the listed brand, the typed new one, or (TCG) the game.
+        brand: cat === "tcg" ? attrs.game : attrs.brand === "Other" ? attrs.brand__new || "Other" : attrs.brand,
         category: cat,
-        scale: scale.trim() || null,
-        release_year: year ? Number(year) : null,
-        description: desc.trim() || null,
+        // Legacy scale column only for a real ratio (the field itself is in `fields`).
+        scale: attrs.scale && /^1\/\d+$/.test(attrs.scale) ? attrs.scale : null,
+        description: desc.trim(),
+        fields: dbFieldsPayload(cat, attrs),
         // Seeds catalogue.est_retail_price on a NEW entry (public fact, not a purchase price).
         value: est ? Number(est) * 100 : 0,
         value_currency: "INR",
@@ -136,7 +120,7 @@ export default function AddToDatabasePage() {
       for (const url of photos) {
         await api.post(`/items/${item.id}/photos?url=${encodeURIComponent(url)}&is_public=true`);
       }
-      if (item.db_new_xp && item.db_new_xp > 0) fireXpToast(item.db_new_xp, "XP · added to Scorred DB");
+      if (!item.catalogue_matched) fireToast(`Added to the database · +${DB_NEW_XP} XP once it’s reviewed`);
       setDone({ itemId: item.id, sku: item.sku ?? null, matched: !!item.catalogue_matched });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not add this item");
@@ -156,14 +140,14 @@ export default function AddToDatabasePage() {
             <Check size={26} style={{ color: "var(--ink-faint)" }} />
           </div>
           <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 19, marginBottom: 6 }}>
-            {done.matched ? "Already in the database" : "Added — it's live"}
+            {done.matched ? "Already in the database" : "Under review"}
           </div>
           <div style={{ fontSize: 13.5, color: "var(--ink-faint)", lineHeight: 1.55 }}>
             {done.matched ? (
               <>&ldquo;{title}&rdquo; matched an existing entry, so we linked to it instead of creating a duplicate.</>
             ) : (
-              <>&ldquo;{title}&rdquo; is live in the Scorred database — collectors can find it now. The team marks it Scorred Reviewed after a quick check. You earned{" "}
-                <strong style={{ color: "var(--ink)" }}>+{DB_NEW_XP} XP</strong>.</>
+              <>&ldquo;{title}&rdquo; is live in the database as Pending review. You&rsquo;ll earn{" "}
+                <strong style={{ color: "var(--ink)" }}>+{DB_NEW_XP} XP</strong> once it&rsquo;s reviewed. Until then you can still edit or delete it.</>
             )}
           </div>
           <button
@@ -216,7 +200,7 @@ export default function AddToDatabasePage() {
               <button
                 key={c.id}
                 type="button"
-                onClick={() => { setCat(c.id); setBrand(""); setScale(""); setScaleIsOther(false); }}
+                onClick={() => { setCat(c.id); setAttrs({}); }}
                 style={{
                   padding: "8px 13px", borderRadius: 999, cursor: "pointer",
                   border: `1px solid ${on ? "var(--ink)" : "var(--border-strong)"}`,
@@ -231,51 +215,23 @@ export default function AddToDatabasePage() {
           })}
         </div>
 
-        {/* QA #13 — real filtering combobox (the native <datalist> had no visible
-            list on iOS and accepted anything silently). */}
-        <div style={{ marginTop: 18, marginBottom: 9 }}><Req missing={missBrand} tried={tried}>Brand</Req></div>
-        <SuggestInput
-          value={brand}
-          onChange={setBrand}
-          options={brandOptions}
-          placeholder="e.g. Hot Toys — search or type"
-          addLabel="as new brand"
-          borderColor={missBrand && tried ? "var(--stamp-red)" : undefined}
-        />
+        {/* v9: the category's fields, every one mandatory (closed lists; Other for unlisted). */}
+        <DbFieldInputs category={cat} attrs={attrs} setAttrs={setAttrs} tried={tried} />
 
-        {scaleChips && (
-          <>
-            <div style={{ marginTop: 18, marginBottom: 9 }}><SectionLabel>Scale</SectionLabel></div>
-            <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
-              {scaleChips.map((s) => (
-                <button key={s} type="button" onClick={() => { setScale(s); setScaleIsOther(false); }} style={chip(scale === s && !scaleIsOther)}>{s}</button>
-              ))}
-              <button type="button" onClick={() => { setScaleIsOther(true); setScale(""); }} style={chip(scaleIsOther)}>+ Other</button>
-            </div>
-            {scaleIsOther && (
-              <input value={scale} onChange={(e) => setScale(e.target.value)} placeholder="e.g. 1/20, non-scale" style={{ ...field(false), marginTop: 9 }} />
-            )}
-          </>
-        )}
-
-        <div style={{ display: "flex", gap: 12, marginTop: 18 }}>
-          <div style={{ flex: 1 }}>
-            <SectionLabel>Year</SectionLabel>
-            <input value={year} onChange={(e) => setYear(e.target.value.replace(/[^0-9]/g, "").slice(0, 4))} inputMode="numeric" placeholder="2026" style={{ ...field(false), marginTop: 9, fontFamily: "var(--font-mono)" }} />
-          </div>
-        </div>
-
-        <div style={{ marginTop: 18 }}><SectionLabel>Estimated value (₹)</SectionLabel></div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, height: 46, padding: "0 13px", marginTop: 9, borderRadius: 11, border: "1px solid var(--border-strong)", background: "var(--paper-soft)" }}>
+        <div style={{ marginTop: 18 }}><Req missing={missEst} tried={tried}>Estimated price (INR)</Req></div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, height: 46, padding: "0 13px", borderRadius: 11, border: `1px solid ${missEst && tried ? "var(--stamp-red)" : "var(--border-strong)"}`, background: "var(--paper-soft)" }}>
           <span style={{ fontFamily: "var(--font-mono)", fontSize: 17, color: "var(--ink-faint)" }}>₹</span>
-          <input value={est} onChange={(e) => setEst(e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" placeholder="Retail / market price"
+          <input value={est} onChange={(e) => setEst(e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" placeholder="0" aria-label="Estimated price"
             style={{ flex: 1, minWidth: 0, border: "none", background: "transparent", outline: "none", fontFamily: "var(--font-mono)", fontWeight: 600, fontSize: 16, color: "var(--ink)" }} />
         </div>
+
+        <div style={{ fontSize: 11.5, color: "var(--ink-faint)", margin: "7px 2px 0", lineHeight: 1.45 }}>Shown until the first owner adds what they paid. After that, owners&rsquo; prices take over.</div>
 
         {/* DV8 — description with a live counter (red inside the last 60 chars), helper line
             and worked example placeholder (v8 ExploreView.jsx:490-497). */}
         <div style={{ marginTop: 18, display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
           <SectionLabel>Description</SectionLabel>
+          <span style={{ color: missDesc && tried ? "var(--stamp-red-ink)" : "var(--ink-ghost)", fontSize: 13, fontWeight: 700 }}>*</span>
           <span style={{ marginLeft: "auto", fontFamily: "var(--font-mono)", fontSize: 11, color: desc.length > DESC_MAX - 60 ? "var(--stamp-red-ink)" : "var(--ink-ghost)" }}>{desc.length}/{DESC_MAX}</span>
         </div>
         <div style={{ fontSize: 12, color: "var(--ink-faint)", marginBottom: 9, lineHeight: 1.45 }}>
@@ -286,7 +242,7 @@ export default function AddToDatabasePage() {
           onChange={(e) => setDesc(e.target.value.slice(0, DESC_MAX))}
           rows={5}
           placeholder="e.g. 1/6 scale die-cast figure with LED light-up arc reactor, 2 interchangeable head sculpts, 10 swappable hands, magnetic display base. Released as part of the Endgame line."
-          style={{ width: "100%", boxSizing: "border-box", padding: "11px 13px", borderRadius: 11, border: "1px solid var(--border-strong)", background: "var(--paper-soft)", fontFamily: "var(--font-body)", fontSize: 14.5, lineHeight: 1.55, color: "var(--ink)", outline: "none", resize: "none" }}
+          style={{ width: "100%", boxSizing: "border-box", padding: "11px 13px", borderRadius: 11, border: `1px solid ${missDesc && tried ? "var(--stamp-red)" : "var(--border-strong)"}`, background: "var(--paper-soft)", fontFamily: "var(--font-body)", fontSize: 14.5, lineHeight: 1.55, color: "var(--ink)", outline: "none", resize: "none" }}
         />
 
         <div style={{ marginTop: 18 }}><Req missing={missPhoto} tried={tried}>Photos</Req></div>
@@ -325,7 +281,7 @@ export default function AddToDatabasePage() {
         {/* DV8 — Info glyph, not Camera (the note is about review, not photos). */}
         <div style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 16, fontSize: 11.5, color: "var(--ink-faint)", lineHeight: 1.45 }}>
           <Info size={14} style={{ flexShrink: 0 }} />
-          <span>Entries are reviewed by the Scorred team. Duplicates are merged and their XP reversed.</span>
+          <span>Entries are reviewed by the Scorred team. Duplicates are merged into the existing entry.</span>
         </div>
       </div>
 
@@ -346,10 +302,10 @@ export default function AddToDatabasePage() {
             opacity: invalid ? 0.55 : 1,
           }}
         >
-          {saving ? "Adding…" : `Add to Database · +${DB_NEW_XP} XP`}
+          {saving ? "Adding…" : "Add to Database"}
         </button>
         <div style={{ fontSize: 11.5, color: "var(--ink-faint)", textAlign: "center", marginTop: 8, lineHeight: 1.4 }}>
-          Own a copy? You&rsquo;ll get the option to add it to your collection right after adding it to the database.
+          +{DB_NEW_XP} XP once it&rsquo;s reviewed · You can add it to your collection right after.
         </div>
       </div>
     </div>

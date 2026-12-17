@@ -137,6 +137,7 @@ async def resolve_or_create(
     value: int,
     cover_url: Optional[str] = None,
     description: Optional[str] = None,
+    fields: Optional[dict] = None,
 ) -> tuple[str, int, bool]:
     """Resolve a free-text add to a catalogue SKU.
 
@@ -175,6 +176,7 @@ async def resolve_or_create(
         est_retail_price=value or 0,
         thumbnail_url=cover_url.strip(),
         submitted_by=user.id,
+        fields=clean_fields(cat, fields),
         # Trust-by-default: live immediately (visibility is `status`), but NEVER
         # self-verified — not even for an admin adding to their own collection.
         # "Scorred Verified" has to mean a human checked the record.
@@ -189,6 +191,34 @@ async def resolve_or_create(
 
 
 # ── Display facts for a personal item (QA 2026-08-05 §5/§6) ──────────────────
+def clean_fields(category: str, raw: Optional[dict]) -> dict:
+    """v9 add-to-database fields → only this category's ids, only listed values (or Other).
+    Values the contributor typed that aren't on a list are kept under `_new` so the
+    reviewer can see them; the filter value stays "Other" (clean filters)."""
+    from app.services.catalogue_fields import OTHER, fields_for
+    ids = {f["id"] for f in fields_for(category)}
+    out: dict = {}
+    new: dict = {}
+    for f in fields_for(category):
+        v = (raw or {}).get(f["id"])
+        if not isinstance(v, str) or not v.strip():
+            continue
+        v = v.strip()[:120]
+        if f["id"] == "set" and category == "tcg":
+            out["set"] = v  # data-driven list (founder 2026-12-17)
+        elif v in f["options"]:
+            out[f["id"]] = v
+        else:
+            out[f["id"]] = OTHER if OTHER in f["options"] else f["options"][-1]
+            new[f["id"]] = v
+    for k, v in ((raw or {}).get("_new") or {}).items():
+        if isinstance(v, str) and v.strip() and k in ids:
+            new[k] = v.strip()[:120]
+    if new:
+        out["_new"] = new
+    return out
+
+
 def resolved_item_facts(item, cat: Catalogue | None) -> dict:
     """Merge a personal Item with the catalogue entry it links to, for READ paths.
 

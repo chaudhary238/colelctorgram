@@ -30,6 +30,9 @@ _is_complete = item_is_complete  # shared with users.py's collection endpoint
 class AddItemBody(BaseModel):
     sku: Optional[str] = None
     custom_title: Optional[str] = None
+    # v9 add-to-database: the category's public fields ({"line": "Mafex", ...}). Values
+    # outside v9's lists arrive as {"brand": "Other", "_new": {"brand": "Typed Brand"}}.
+    fields: Optional[dict] = None
     brand: Optional[str] = None
     scale: Optional[str] = None
     release_year: Optional[int] = None
@@ -255,7 +258,7 @@ async def add_item(
             db, current_user,
             title=body.custom_title, brand=body.brand, category=body.category,
             scale=body.scale, release_year=body.release_year, value=body.value,
-            cover_url=body.cover_url, description=body.description,
+            cover_url=body.cover_url, description=body.description, fields=body.fields,
         )
         item.sku = sku
         # DV8 "NEW DB" chip — this add CREATED the catalogue entry (first
