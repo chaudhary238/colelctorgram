@@ -776,3 +776,47 @@ def _item_out(item: Item, photos: Optional[list[ItemPhoto]] = None) -> dict:
         "privacy": item.privacy,
         "created_at": item.created_at.isoformat(),
     }
+
+
+# ── v9 pins ───────────────────────────────────────────────────────────────────
+PIN_LIMIT = 4
+
+
+async def _own_item(db: AsyncSession, item_id: uuid.UUID, user: User) -> Item:
+    item = await db.get(Item, item_id)
+    if not item or item.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Item not found")
+    return item
+
+
+@router.post("/{item_id}/pin")
+async def pin_item(item_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Pin an owned copy to the top of your collection (max 4). Pins also fill the Shelf."""
+    item = await _own_item(db, item_id, current_user)
+    if item.status != "owned" or item.sold_at is not None:
+        raise HTTPException(status_code=422, detail="Only items you own can be pinned")
+    if item.pinned_rank:
+        return {"pin": item.pinned_rank}
+    # Only live pins count — a copy that was sold or moved keeps a stale rank that
+    # nobody sees (the collection only reports pins on owned, unsold copies).
+    ranks = (await db.execute(select(Item.pinned_rank).where(
+        Item.user_id == current_user.id, Item.pinned_rank.is_not(None),
+        Item.status == "owned", Item.sold_at.is_(None)))).scalars().all()
+    if len(ranks) >= PIN_LIMIT:
+        raise HTTPException(status_code=409, detail="You can pin up to 4 items — unpin one first")
+    item.pinned_rank = (max(ranks) if ranks else 0) + 1
+    return {"pin": item.pinned_rank}
+
+
+@router.delete("/{item_id}/pin")
+async def unpin_item(item_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    item = await _own_item(db, item_id, current_user)
+    item.pinned_rank = None
+    await db.flush()
+    # Close the gap so the remaining pins stay 1..n in order.
+    rest = (await db.execute(select(Item).where(Item.user_id == current_user.id, Item.pinned_rank.is_not(None),
+                                                Item.status == "owned", Item.sold_at.is_(None))
+                             .order_by(Item.pinned_rank))).scalars().all()
+    for n, it in enumerate(rest, start=1):
+        it.pinned_rank = n
+    return {"pin": None}

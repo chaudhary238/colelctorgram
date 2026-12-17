@@ -108,6 +108,8 @@ DEFAULT_PRIVACY_PREFS = {
 # display choice the owner makes — stored under privacy_prefs.collection_views and
 # returned to ALL viewers so the client hides views the owner marked private.
 DEFAULT_COLLECTION_VIEWS = {"grid": "public", "chart": "public", "calendar": "public",
+                            # v9 My Space adds List and Shelf views (each its own setting).
+                            "list": "public", "shelf": "public",
                             # QA #19 — the profile Posts tab gets the same eye toggle;
                             # unlike the display-only collection gate this one is
                             # enforced server-side in get_user_posts.
@@ -1014,6 +1016,8 @@ async def get_collection(
                 # returned unchanged so existing consumers keep working.
                 **resolved_item_facts(i, cat_by_sku.get(i.sku or "")),
                 "status": i.status,
+                # v9 pins (public): 1..4 in pin order, None when not pinned.
+                "pin": i.pinned_rank if i.status == "owned" and i.sold_at is None else None,
                 # DV8 §1 — what you paid is owner-only, everywhere it appears.
                 "value": i.value if is_owner_view else None,
                 "condition": i.condition,

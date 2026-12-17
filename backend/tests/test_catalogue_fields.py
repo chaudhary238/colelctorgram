@@ -215,3 +215,25 @@ async def test_paid_price_is_mandatory_for_owned_and_preorder(client, db):
     assert wish.status_code == 201                     # wishlist rows have no price
     ok = await client.post("/v1/items", headers=u["headers"], json={"sku": "V9-$", "quick": True, "status": "owned", "value": 250000})
     assert ok.status_code == 201, ok.text
+
+
+@pytest.mark.asyncio
+async def test_item_pins_max_four_and_public(client, db):
+    u = await signup_verified(client, "pinner")
+    viewer = await signup_verified(client, "pinviewer")
+    ids = []
+    for n in range(5):
+        r = await client.post("/v1/items", headers=u["headers"], json={
+            "custom_title": f"Pin Thing {n} Zeta", "category": "figures", "status": "owned", "value": 1000 * (n + 1),
+            "cover_url": "https://img.test/c.png"})
+        assert r.status_code == 201, r.text
+        ids.append(r.json()["id"])
+    for i in ids[:4]:
+        assert (await client.post(f"/v1/items/{i}/pin", headers=u["headers"])).status_code == 200
+    full = await client.post(f"/v1/items/{ids[4]}/pin", headers=u["headers"])
+    assert full.status_code == 409 and "up to 4" in full.json()["detail"]
+    assert (await client.delete(f"/v1/items/{ids[1]}/pin", headers=u["headers"])).status_code == 200
+    col = (await client.get(f"/v1/users/{u['handle']}/collection", headers=viewer["headers"])).json()["items"]
+    pins = {c["id"]: c["pin"] for c in col}
+    assert [pins[i] for i in ids[:4]] == [1, None, 2, 3]          # visitors see pins; ranks re-compacted
+    assert (await client.post(f"/v1/items/{ids[0]}/pin", headers=viewer["headers"])).status_code == 404

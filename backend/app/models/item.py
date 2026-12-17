@@ -37,6 +37,9 @@ class Item(Base):
     value: Mapped[int] = mapped_column(Integer, default=0)  # estimated value, in minor units of value_currency
     value_currency: Mapped[str] = mapped_column(String(3), default="INR", nullable=False)  # DV4-05
     is_listed: Mapped[bool] = mapped_column(Boolean, default=False)
+    # v9 pins (founder 2026-12-17: public): up to 4 owned items, 1..4 in pin order. They
+    # lead the collection grid and fill the Shelf. NULL = not pinned.
+    pinned_rank: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # DV8 "NEW DB" tile chip — True when this add CREATED its catalogue entry
     # (first contributor); set once at creation, never recomputed.
     is_new_to_db: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
