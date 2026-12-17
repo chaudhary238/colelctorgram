@@ -46,7 +46,7 @@ const ACQ_MODES: {
     detail: "Track the release window, deposit paid and expected delivery.",
     color: "var(--grail-gold-deep)", bg: "var(--grail-gold-soft)", border: "var(--grail-gold)", Icon: Clock },
   { id: "intel", label: "DB Contribution", desc: "Spotted it? Help the community find it.",
-    detail: "Share what you know — brand, scale and title. Other collectors can track, wishlist and discover it. Earns +50 XP if you're first to add it to Scorred.",
+    detail: "Share what you know — brand, scale and title. Other collectors can track, wishlist and discover it. Earns +50 XP once it's reviewed, if you're first to add it to Scorred.",
     color: "var(--verified-teal)", bg: "var(--verified-teal-soft)", border: "var(--verified-teal)", Icon: Eye },
 ];
 
