@@ -221,9 +221,9 @@ async def _new_db_entry(client, user, title):
     return r.json()
 
 
-async def test_db_entry_xp_uncapped_and_charged_back_on_reject(client, db):
-    """Design v8: "XP earned from a duplicate is reversed". Founder 2026-11-01: no
-    guessed daily caps — every new entry earns +50; reject/merge takes it back."""
+async def test_db_entry_xp_on_review_uncapped_and_charged_back_on_reject(client, db):
+    """v9 (founder 2026-12-17): +50 lands when Scorred REVIEWS the entry, not at create.
+    No guessed daily caps (founder 2026-11-01); reject/merge of a paid entry takes it back."""
     maker = await signup_verified(client, "maker1")
     boss = await signup_verified(client, "boss3")
     await make_admin(db, "boss3")
@@ -232,9 +232,16 @@ async def test_db_entry_xp_uncapped_and_charged_back_on_reject(client, db):
               "Figma Link Breath Wild", "Nendoroid Hatsune Miku Snow", "NECA Predator Jungle Hunter",
               "Bandai Gundam RX78 Perfect Grade"]
     made = [await _new_db_entry(client, maker, t) for t in titles]
-    assert all(m["db_new_xp"] == 50 for m in made)  # 7 in a day — the old 5/day cap is gone
+    assert all(m["db_new_xp"] == 0 for m in made)    # nothing at create (v9)
     u = (await db.execute(select(User).where(User.handle == "maker1"))).scalar_one()
     await db.refresh(u)
+    xp_unreviewed = u.xp
+    for m in made:                                    # 7 reviews in a day — no cap
+        d = await client.post(f"{C}/decide", headers=boss["headers"], json={
+            "queue": "database", "id": m["sku"], "action": "approve", "reason": "", "message": "Looks good."})
+        assert d.status_code == 200, d.text
+    await db.refresh(u)
+    assert u.xp == xp_unreviewed + 7 * 50
     xp_before = u.xp
 
     sku = made[0]["sku"]

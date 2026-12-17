@@ -183,8 +183,9 @@ async def resolve_or_create(
     )
     db.add(entry)
     await db.flush()
-    granted = await award_xp(db, user, "db_new", ref_id=entry.sku, ref_type="catalogue")
-    return sku, (50 if granted else 0), False
+    # v9 (founder 2026-12-17): the +50 is paid when Scorred reviews the entry
+    # (admin_console.decide approve/edit), not here — so nothing is granted at create.
+    return sku, 0, False
 
 
 # ── Display facts for a personal item (QA 2026-08-05 §5/§6) ──────────────────

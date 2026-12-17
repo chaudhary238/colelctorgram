@@ -102,3 +102,34 @@ class CatalogueCommentLike(Base):
     comment_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("catalogue_comments.id", ondelete="CASCADE"), primary_key=True)
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class CatalogueContribution(Base):
+    """v9 "Contribute to this" — a collector's proposed improvement to a database entry.
+
+    Every contribution is reviewed by Scorred; XP and credit land only on acceptance
+    (+10, +15 on an already-reviewed entry, +5 for a confirmed duplicate/problem report).
+    kind: field (one Details value) | fix | photos | info | duplicate | problem | removal.
+    An accepted `field` contribution writes `value` into catalogue.fields[field].
+    """
+    __tablename__ = "catalogue_contributions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    sku: Mapped[str] = mapped_column(String(64), ForeignKey("catalogue.sku", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    field: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    value: Mapped[str | None] = mapped_column(Text, nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    photos: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)  # pending | accepted | rejected
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)  # rejection reason shown to the contributor
+    xp_awarded: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    __table_args__ = (
+        Index("ix_catcontrib_status", "status", "created_at"),
+        Index("ix_catcontrib_sku", "sku", "status"),
+    )

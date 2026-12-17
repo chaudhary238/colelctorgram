@@ -9,7 +9,7 @@ from sqlalchemy import case, select, or_, func
 
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.models.catalogue import Catalogue, CatalogueComment, CatalogueCommentLike, CatalogueRating
+from app.models.catalogue import Catalogue, CatalogueComment, CatalogueCommentLike, CatalogueContribution, CatalogueRating
 from app.models.item import Item
 from app.models.trust import Report
 from app.models.user import Follow, User
@@ -404,6 +404,10 @@ async def get_catalogue_entry(
         "wishlists_count": wishlists,
         "viewer_item": viewer_item,
         "submitted_by_handle": submitted_by_handle,
+        # v9 credits line: "Added by @x · N contributors ›"
+        "contributors_count": await db.scalar(
+            select(func.count(func.distinct(CatalogueContribution.user_id))).where(
+                CatalogueContribution.sku == entry.sku, CatalogueContribution.status == "accepted")) or 0,
         "rating_avg": round(float(rating_avg), 2) if rating_avg is not None else None,
         "rating_count": rating_count or 0,
         "my_rating": my_rating,
@@ -428,6 +432,132 @@ async def catalogue_prices(sku: str, db: AsyncSession = Depends(get_db)):
     if est is None:
         raise HTTPException(status_code=404, detail="Not found")
     return {**price_spread([p or 0 for p in prices]), "est": est or None}
+
+
+# ── v9 contributions ─────────────────────────────────────────────────────────
+CONTRIB_KINDS = ("field", "fix", "photos", "info", "duplicate", "problem", "removal")
+
+
+class ContributionBody(BaseModel):
+    kind: str
+    field: Optional[str] = None
+    value: Optional[str] = None
+    note: Optional[str] = None
+    photos: list[str] = []
+
+
+@router.post("/{sku}/contributions", status_code=201)
+async def contribute(sku: str, body: ContributionBody, db: AsyncSession = Depends(get_db), current_user=Depends(get_current_user)):
+    """v9 "Contribute to this": every contribution is reviewed; XP + credit on acceptance only."""
+    from app.models.catalogue import CatalogueContribution
+    from app.services.catalogue_fields import fields_for
+    if not current_user:
+        raise HTTPException(status_code=401, detail="Sign in to contribute")
+    entry = await db.scalar(select(Catalogue).where(Catalogue.sku == sku, Catalogue.status != "removed"))
+    if not entry:
+        raise HTTPException(status_code=404, detail="Not found")
+    if body.kind not in CONTRIB_KINDS:
+        raise HTTPException(status_code=422, detail="Unknown contribution type")
+    note = (body.note or "").strip()[:280] or None
+    value = (body.value or "").strip()[:200] or None
+    if body.kind == "field":
+        ids = {f["id"] for f in fields_for(entry.category)}
+        if body.field not in ids or not value:
+            raise HTTPException(status_code=422, detail="Pick a detail and a value")
+    elif body.kind == "photos":
+        if not body.photos:
+            raise HTTPException(status_code=422, detail="Add at least one photo")
+    elif not note:
+        raise HTTPException(status_code=422, detail="Tell us what to change")
+    c = CatalogueContribution(sku=sku, user_id=current_user.id, kind=body.kind, field=body.field if body.kind == "field" else None,
+                              value=value, note=note, photos=body.photos[:6] or None)
+    db.add(c)
+    await db.flush()
+    xp = 5 if body.kind in ("duplicate", "problem") else (15 if _reviewed(entry) else 10)
+    return {"id": str(c.id), "status": "pending", "xp_on_accept": 0 if body.kind == "removal" else xp}
+
+
+@router.get("/{sku}/contributors")
+async def contributors(sku: str, db: AsyncSession = Depends(get_db)):
+    """Who built this entry: the creator first, then accepted contributions (newest first)."""
+    from app.models.catalogue import CatalogueContribution
+    entry = await db.scalar(select(Catalogue).where(Catalogue.sku == sku))
+    if not entry:
+        raise HTTPException(status_code=404, detail="Not found")
+    creator = await db.get(User, entry.submitted_by) if entry.submitted_by else None
+    rows = (await db.execute(
+        select(CatalogueContribution, User)
+        .join(User, User.id == CatalogueContribution.user_id)
+        .where(CatalogueContribution.sku == sku, CatalogueContribution.status == "accepted")
+        .order_by(CatalogueContribution.decided_at.desc())
+    )).all()
+    what = {"field": "Added a detail", "fix": "Fixed details", "photos": "Added photos", "info": "Added missing info",
+            "duplicate": "Reported a duplicate", "problem": "Reported a problem"}
+    return {
+        "added_by": ({"handle": creator.handle, "name": creator.name, "avatar_url": creator.avatar_url} if creator else None),
+        "contributions": [
+            {"handle": u.handle, "name": u.name, "avatar_url": u.avatar_url,
+             "what": what.get(c.kind, "Contributed") + (f": {c.field}" if c.kind == "field" and c.field else ""),
+             "at": c.decided_at.isoformat() if c.decided_at else c.created_at.isoformat()}
+            for c, u in rows
+        ],
+        "contributors_count": len({u.id for _c, u in rows}),
+    }
+
+
+async def _own_pending(db: AsyncSession, sku: str, user) -> Catalogue:
+    entry = await db.scalar(select(Catalogue).where(Catalogue.sku == sku, Catalogue.status != "removed"))
+    if not entry:
+        raise HTTPException(status_code=404, detail="Not found")
+    if not user or entry.submitted_by != user.id or _reviewed(entry):
+        raise HTTPException(status_code=403, detail="Only your own entry, while it's pending review")
+    return entry
+
+
+async def _used_by_others(db: AsyncSession, entry: Catalogue) -> bool:
+    from app.models.catalogue import CatalogueContribution
+    other_item = await db.scalar(select(func.count()).select_from(Item).where(
+        Item.sku == entry.sku, Item.user_id != entry.submitted_by))
+    other_contrib = await db.scalar(select(func.count()).select_from(CatalogueContribution).where(
+        CatalogueContribution.sku == entry.sku, CatalogueContribution.user_id != entry.submitted_by))
+    return bool(other_item or other_contrib)
+
+
+class OwnEntryEdit(BaseModel):
+    title: Optional[str] = None
+    brand: Optional[str] = None
+    description: Optional[str] = None
+    est_retail_price: Optional[int] = None
+    fields: Optional[dict] = None
+
+
+@router.patch("/{sku}/mine")
+async def edit_own_entry(sku: str, body: OwnEntryEdit, db: AsyncSession = Depends(get_db), current_user=Depends(get_current_user)):
+    """v9: you can edit your own entry while it's pending review."""
+    from app.services.catalogue_fields import fields_for
+    entry = await _own_pending(db, sku, current_user)
+    if body.title is not None and body.title.strip():
+        entry.title = body.title.strip()[:200]
+    if body.brand is not None and body.brand.strip():
+        entry.brand = body.brand.strip()[:120]
+    if body.description is not None:
+        entry.description = body.description.strip()[:2000] or None
+    if body.est_retail_price is not None:
+        entry.est_retail_price = max(0, body.est_retail_price)
+    if body.fields is not None:
+        ids = {f["id"] for f in fields_for(entry.category)}
+        entry.fields = {**(entry.fields or {}), **{k: str(v)[:200] for k, v in body.fields.items() if k in ids and v}}
+    return {**_hit(entry)}
+
+
+@router.delete("/{sku}/mine", status_code=204)
+async def delete_own_entry(sku: str, db: AsyncSession = Depends(get_db), current_user=Depends(get_current_user)):
+    """v9: delete your own pending entry — only while nobody else owns, wishlists or has
+    contributed to it (409 → the app offers "Request removal" instead)."""
+    entry = await _own_pending(db, sku, current_user)
+    if await _used_by_others(db, entry):
+        raise HTTPException(status_code=409, detail="Other collectors already use this entry")
+    entry.status = "removed"
 
 
 @router.get("/{sku}/people")

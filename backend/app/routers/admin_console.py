@@ -27,7 +27,7 @@ from app.config import settings
 from app.database import get_db
 from app.dependencies import get_current_admin, get_current_user
 from app.models.admin import AdminAction, Announcement, Appeal, DataRequest
-from app.models.catalogue import Catalogue, CatalogueComment, CatalogueRating
+from app.models.catalogue import Catalogue, CatalogueComment, CatalogueContribution, CatalogueRating
 from app.models.community import Community
 from app.models.deal import Vouch
 from app.models.event import Event
@@ -45,7 +45,7 @@ from app.services import feed_cache
 from app.services.auth import create_reset_token, hash_password
 from app.services.catalogue import CATALOGUE_CATEGORIES, hide_shared_photos, shared_photos
 from app.services.email import send_email, send_password_reset_email
-from app.services.gamification import FIRST_START, _emit_rank_up, reverse_xp, tier_index_of
+from app.services.gamification import FIRST_START, _emit_rank_up, award_xp, reverse_xp, tier_index_of
 from app.services.moderation import (
     PRIORITY_ORDER, REASON_LABEL, ROLE_PERMS, ROLES, SLA_HOURS, account_status, catalogue_dupes,
     catalogue_flags, community_flags, event_flags, log_action, priority_of, require_perm, role_of,
@@ -161,11 +161,12 @@ async def _counts(db: AsyncSession) -> dict:
     e = await db.scalar(select(func.count()).select_from(Event).where(_queue_filter(Event, "pending_approval", "active")))
     d = await db.scalar(select(func.count()).select_from(Catalogue).where(
         Catalogue.is_verified.is_(False), Catalogue.status == "live", Catalogue.submitted_by.is_not(None)))
+    k = await db.scalar(select(func.count()).select_from(CatalogueContribution).where(CatalogueContribution.status == "pending"))
     p = await db.scalar(select(func.count()).select_from(Post).where(*_OFFICIAL_DRAFT))
     a = await db.scalar(select(func.count()).select_from(Appeal).where(Appeal.status == "open"))
     q = await db.scalar(select(func.count()).select_from(DataRequest).where(DataRequest.status == "open"))
     groups = await _report_groups(db)
-    return {"communities": c or 0, "events": e or 0, "database": d or 0, "posts": p or 0, "reports": len(groups),
+    return {"communities": c or 0, "events": e or 0, "database": d or 0, "contributions": k or 0, "posts": p or 0, "reports": len(groups),
             "reports_high": sum(1 for g in groups if g["priority"] == "High"),
             "appeals": a or 0, "data": q or 0, "_groups": groups}
 
@@ -278,6 +279,25 @@ async def queue_posts(db: AsyncSession = Depends(get_db), _=Depends(require_perm
         "images": p.images or [],
         "handle": authors[p.user_id].handle if p.user_id in authors else "?", "age_h": _age_h(p.created_at),
     } for p in rows]
+
+
+@router.get("/queue/contributions")
+async def queue_contributions(db: AsyncSession = Depends(get_db), _=Depends(require_perm("catalogue"))):
+    """v9 database contributions waiting for review (oldest first)."""
+    rows = (await db.execute(
+        select(CatalogueContribution, Catalogue, User)
+        .join(Catalogue, Catalogue.sku == CatalogueContribution.sku)
+        .join(User, User.id == CatalogueContribution.user_id)
+        .where(CatalogueContribution.status == "pending")
+        .order_by(CatalogueContribution.created_at.asc()).limit(200)
+    )).all()
+    return {"items": [{
+        "id": str(c.id), "kind": c.kind, "field": c.field, "value": c.value, "note": c.note, "photos": c.photos or [],
+        "created_at": c.created_at.isoformat(),
+        "entry": {"sku": e.sku, "title": e.title, "brand": e.brand, "category": e.category, "thumbnail_url": e.thumbnail_url,
+                  "fields": e.fields or {}, "current": (e.fields or {}).get(c.field) if c.field else None},
+        "by": {"handle": u.handle, "name": u.name},
+    } for c, e, u in rows]}
 
 
 @router.get("/queue/database")
@@ -430,7 +450,7 @@ class PostEdits(BaseModel):
 
 
 class DecideBody(BaseModel):
-    queue: str = Field(pattern="^(communities|events|database|posts|reports|appeals)$")
+    queue: str = Field(pattern="^(communities|events|database|contributions|posts|reports|appeals)$")
     id: str
     action: str
     reason: str = ""
@@ -497,7 +517,7 @@ async def _merge_catalogue(db: AsyncSession, src: Catalogue, target_sku: str) ->
 
 @router.post("/decide")
 async def decide(body: DecideBody, db: AsyncSession = Depends(get_db), admin: User = Depends(get_current_admin)):
-    perm = {"communities": "approve", "events": "approve", "database": "catalogue", "posts": "approve",
+    perm = {"communities": "approve", "events": "approve", "database": "catalogue", "contributions": "catalogue", "posts": "approve",
             "reports": "reports", "appeals": "appeals"}[body.queue]
     if perm not in ROLE_PERMS[role_of(admin)]:
         raise HTTPException(status_code=403, detail=f"Your role ({role_of(admin)}) can't do this")
@@ -551,7 +571,13 @@ async def decide(body: DecideBody, db: AsyncSession = Depends(get_db), admin: Us
             entry.status = "removed"
         else:
             raise HTTPException(status_code=400, detail="Unknown action")
-        # XP chargeback (design v8): a duplicate (merge) or rejected entry loses its +50.
+        # v9: the +50 for a new entry lands when Scorred reviews it (approve / edit).
+        if a in ("approve", "edit") and entry.submitted_by:
+            submitter = await db.get(User, entry.submitted_by)
+            if submitter and await award_xp(db, submitter, "db_new", ref_id=entry.sku, ref_type="catalogue") and msg:
+                msg = f"{msg}\n\n+50 XP for adding it to the Scorred database."
+        # XP chargeback: entries reviewed before v9 were paid at create — a duplicate
+        # (merge) or rejected one still loses its +50.
         if a in ("merge", "reject"):
             xp_reversed = await reverse_xp(db, entry.submitted_by, "db_new", entry.sku)
             if xp_reversed and msg:
@@ -564,6 +590,39 @@ async def decide(body: DecideBody, db: AsyncSession = Depends(get_db), admin: Us
             title = {"approve": "Your database entry is Scorred Reviewed", "edit": "Your database entry is Scorred Reviewed",
                      "merge": "Your database entry was merged", "reject": "Your database entry was removed"}[a]
             await _moderation_notice(db, entry.submitted_by, title, msg, "catalogue", ref)
+
+    elif body.queue == "contributions":
+        c = await db.get(CatalogueContribution, uuid.UUID(body.id))
+        if not c or c.status != "pending":
+            raise HTTPException(status_code=404, detail="Already handled")
+        entry = await db.scalar(select(Catalogue).where(Catalogue.sku == c.sku))
+        contributor = await db.get(User, c.user_id)
+        if a == "accept":
+            c.status = "accepted"
+            if c.kind == "field" and c.field and c.value and entry:
+                entry.fields = {**(entry.fields or {}), c.field: c.value}
+            if c.kind == "removal" and entry:
+                entry.status = "removed"
+            action = None if c.kind == "removal" else "db_report" if c.kind in ("duplicate", "problem") \
+                else ("db_contrib_reviewed" if entry and (entry.is_verified or entry.submitted_by is None) else "db_contrib")
+            if action and contributor and await award_xp(db, contributor, action, ref_id=str(c.id), ref_type="catalogue_contribution"):
+                from app.services.gamification import EARN_RULES
+                c.xp_awarded = EARN_RULES[action]["points"]
+            title = "Your contribution was accepted"
+            text = msg or f"Thanks — your change to “{entry.title if entry else c.sku}” is live."
+            if c.xp_awarded:
+                text += f"\n\n+{c.xp_awarded} XP and credit on the entry."
+        elif a == "reject":
+            c.status, c.reason = "rejected", reason or None
+            title = "Your contribution wasn't accepted"
+            text = msg or (f"Reason: {reason}" if reason else "")
+        else:
+            raise HTTPException(status_code=400, detail="Unknown action")
+        c.decided_by, c.decided_at = admin.id, _now()
+        log_action(db, admin, f"contribution.{a}", "catalogue", c.sku, entry.title if entry else c.sku, reason=reason,
+                   note=body.note, subject_user_id=c.user_id, meta={"kind": c.kind, "field": c.field, "xp": c.xp_awarded})
+        if body.notify and text:
+            await _moderation_notice(db, c.user_id, title, text, "catalogue", c.sku)
 
     elif body.queue == "posts":
         post = await db.scalar(select(Post).where(Post.id == uuid.UUID(body.id), *_OFFICIAL_DRAFT))

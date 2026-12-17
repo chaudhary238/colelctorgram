@@ -19,7 +19,7 @@ from app.models.community import Community
 from app.models.item import Item
 from app.models.deal import Vouch
 from app.services.catalogue import CATALOGUE_CATEGORIES, norm_title, norm_scale
-from app.services.gamification import FIRST_START, restore_reversed_xp, reverse_xp
+from app.services.gamification import FIRST_START, award_xp, restore_reversed_xp, reverse_xp
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -553,6 +553,11 @@ async def verify_catalogue_entry(
         item.is_verified = verified
         if verified and item.status == "removed":
             item.status = "live"
+        # v9: the +50 for a new entry lands on review (idempotent per entry).
+        if verified and item.submitted_by:
+            submitter = await db.get(User, item.submitted_by)
+            if submitter:
+                await award_xp(db, submitter, "db_new", ref_id=item.sku, ref_type="catalogue")
 
 
 # NOTE: the old `/catalogue/{sku}/approve` was deleted — with is_approved folded into

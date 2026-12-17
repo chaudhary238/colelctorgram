@@ -89,9 +89,16 @@ EARN_RULES = {
     # v6 (DV6-02) — first collector to add a new item to the shared catalogue DB.
     # Deduped per item via ref_id. UNCAPPED (founder 2026-11-01): the old 5/day cap
     # was an implementation guess — neither v6/v8 design nor the Rewards spec set one.
+    # v9 (founder 2026-12-17): paid when Scorred REVIEWS the entry (admin approve/edit),
+    # not when it's created — so junk and duplicates never earn.
     "db_new":   {"points": 50,  "freq": "repeat", "cap": None, "label": "Add new item to Scorred DB", "icon": "database",
-                 # v8 data.jsx:1215 — the row's sub-line explains the first-contributor rule.
-                 "note": "First to add earns +50 XP"},
+                 "note": "+50 XP once it's reviewed"},
+    # v9 contributions — awarded only when Scorred accepts them (catalogue_contributions).
+    # Deduped per contribution id. No caps (none in v9; founder 2026-11-01: never invent caps).
+    "db_contrib":          {"points": 10, "freq": "repeat", "cap": None, "label": "Improve a database entry", "icon": "database",
+                            "note": "+15 on a reviewed entry, once accepted"},
+    "db_contrib_reviewed": {"points": 15, "freq": "repeat", "cap": None, "label": "Improve a reviewed entry", "icon": "database" },
+    "db_report":           {"points": 5,  "freq": "repeat", "cap": None, "label": "Confirmed database report", "icon": "flag" },
     # DV8 quick-add split — adding is rewarded, finishing is rewarded more, so
     # quick-add never feels like a trap that generates homework (change review §2).
     # Both dedup per item via ref_id. UNCAPPED (founder 2026-11-01): the old 20/day
@@ -112,7 +119,7 @@ EARN_RULES = {
 }
 # Earn actions rendered separately (not in the "ways to earn" list): the daily
 # check-in has its own card, and follow is an invisible micro-reward (v6 §DV6-04).
-HIDDEN_EARN = {"checkin", "follow"}
+HIDDEN_EARN = {"checkin", "follow", "db_contrib_reviewed", "db_report"}
 
 # Leaderboard-badge bonus XP banked toward lifetime rank (v3 §6.2).
 SEASON_REWARD = {"gold": 300, "silver": 200, "bronze": 120, "finalist": 50}

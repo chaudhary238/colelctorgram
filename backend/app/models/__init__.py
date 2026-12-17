@@ -1,5 +1,5 @@
 from app.models.user import User, Follow
-from app.models.catalogue import Catalogue, CatalogueRating, CatalogueComment, CatalogueCommentLike
+from app.models.catalogue import Catalogue, CatalogueRating, CatalogueComment, CatalogueCommentLike, CatalogueContribution
 from app.models.item import Item, ItemPhoto
 from app.models.post import Post, PostLike, PostSave, Comment, CommentLike
 from app.models.listing import Listing, ListingSave
@@ -16,7 +16,7 @@ from app.models.admin import AdminAction, Appeal, DataRequest, Announcement
 
 __all__ = [
     "User", "Follow",
-    "Catalogue", "CatalogueRating", "CatalogueComment", "CatalogueCommentLike",
+    "Catalogue", "CatalogueRating", "CatalogueComment", "CatalogueCommentLike", "CatalogueContribution",
     "Item", "ItemPhoto",
     "Post", "PostLike", "PostSave", "Comment", "CommentLike",
     "Listing", "ListingSave",

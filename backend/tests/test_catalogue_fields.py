@@ -130,3 +130,55 @@ async def test_prices_endpoint_one_per_collector(client, db):
     assert d["count"] == 2                             # A's two copies count once (latest)
     assert sorted(p["value"] for p in d["prices"]) == [2100000, 2500000]
     assert d["est"] == 2000000
+
+
+@pytest.mark.asyncio
+async def test_contribution_reviewed_then_xp_and_credit(client, db):
+    from sqlalchemy import select
+    from app.models.catalogue import Catalogue
+    from app.models.user import User
+    from tests.test_integration_admin_console import make_admin
+    db.add(Catalogue(sku="V9-K", title="Contrib me", brand="Bandai", category="figures", fields={}))
+    await db.commit()
+    fan = await signup_verified(client, "contribfan")
+    boss = await signup_verified(client, "contribboss")
+    await make_admin(db, "contribboss")
+
+    bad = await client.post("/v1/catalogue/V9-K/contributions", headers=fan["headers"], json={"kind": "field", "field": "nope", "value": "x"})
+    assert bad.status_code == 422
+    r = await client.post("/v1/catalogue/V9-K/contributions", headers=fan["headers"], json={"kind": "field", "field": "franchise", "value": "Dragon Ball"})
+    assert r.status_code == 201, r.text
+    assert r.json()["xp_on_accept"] == 15            # ingested entry = reviewed → +15
+    u = (await db.execute(select(User).where(User.handle == "contribfan"))).scalar_one()
+    await db.refresh(u)
+    before = u.xp
+
+    q = (await client.get("/v1/admin/console/queue/contributions", headers=boss["headers"])).json()["items"]
+    cid = next(i["id"] for i in q if i["entry"]["sku"] == "V9-K")
+    d = await client.post("/v1/admin/console/decide", headers=boss["headers"], json={
+        "queue": "contributions", "id": cid, "action": "accept", "reason": "", "message": ""})
+    assert d.status_code == 200, d.text
+    await db.refresh(u)
+    assert u.xp == before + 15
+    e = (await client.get("/v1/catalogue/V9-K", headers=fan["headers"])).json()
+    assert e["fields"]["franchise"] == "Dragon Ball" and e["contributors_count"] == 1
+    cs = (await client.get("/v1/catalogue/V9-K/contributors", headers=fan["headers"])).json()
+    assert cs["contributions"][0]["handle"] == "contribfan"
+
+
+@pytest.mark.asyncio
+async def test_own_pending_entry_edit_and_delete_rules(client, db):
+    maker = await signup_verified(client, "ownmaker")
+    other = await signup_verified(client, "ownother")
+    r = await client.post("/v1/items", headers=maker["headers"], json={
+        "custom_title": "My Rare Thing", "brand": "Hot Toys", "category": "figures", "status": "owned",
+        "cover_url": "https://img.test/cover.png"})
+    assert r.status_code == 201, r.text
+    sku = r.json().get("sku")
+    if not sku:
+        pytest.skip("item create didn't add a catalogue entry in this config")
+    assert (await client.patch(f"/v1/catalogue/{sku}/mine", headers=other["headers"], json={"title": "x"})).status_code == 403
+    ok = await client.patch(f"/v1/catalogue/{sku}/mine", headers=maker["headers"], json={"title": "My Rare Thing v2", "fields": {"line": "Movie Masterpiece (MMS)", "bogus": "x"}})
+    assert ok.status_code == 200 and ok.json()["fields"] == {"line": "Movie Masterpiece (MMS)"}
+    await client.post(f"/v1/catalogue/{sku}/contributions", headers=other["headers"], json={"kind": "info", "note": "Has a bonus head"})
+    assert (await client.delete(f"/v1/catalogue/{sku}/mine", headers=maker["headers"])).status_code == 409
