@@ -1,5 +1,6 @@
 "use client";
 
+import { StickyDetailBar } from "@/components/StickyDetailBar";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -593,6 +594,9 @@ export default function ItemDetailPage() {
 
   return (
     <div className="w-full max-w-[680px] flex flex-col pb-20">
+      {/* v9 [1]: Back + title once the photo scrolls away. (v9's Share-card action joins
+          this bar with the share cards.) */}
+      <StickyDetailBar fallback="/profile" title={title} />
       {/* v8 :162-166 — the header floats transparent over the photo: a scrimmed back
           button, no "Item detail" title bar and no kebab (Manage lives in the footer
           CTA). The report flag keeps the same scrim chrome. */}

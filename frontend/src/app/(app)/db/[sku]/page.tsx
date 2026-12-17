@@ -1,5 +1,6 @@
 "use client";
 
+import { StickyDetailBar } from "@/components/StickyDetailBar";
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Flag, PlusCircle, Star } from "lucide-react";
@@ -148,6 +149,8 @@ export default function DbEntryPage() {
 
   return (
     <div className="w-full max-w-[680px] flex flex-col pb-24">
+      {/* v9 [1]: Back + title once the photo scrolls away. */}
+      <StickyDetailBar fallback="/db" title={entry.title} />
       {/* v8 :162-166 — the header floats transparent over the photo: a scrimmed back
           button, no "Scorred DB" title bar. The report flag keeps the same scrim chrome. */}
       <div style={{ position: "relative" }}>

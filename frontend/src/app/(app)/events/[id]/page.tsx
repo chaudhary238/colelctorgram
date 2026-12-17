@@ -1,5 +1,6 @@
 "use client";
 
+import { StickyDetailBar, barBtn } from "@/components/StickyDetailBar";
 import { cdnImg, cdnSrcSet, SIZES } from "@/lib/cdn";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -211,6 +212,15 @@ export default function EventDetailPage() {
 
   return (
     <div className="w-full max-w-[680px] flex flex-col pb-28">
+      {/* v9 [1]: Back · title · remind/share once the 3:2 cover scrolls away. */}
+      <StickyDetailBar fallback="/events" title={event.title} threshold={190} trailing={<>
+        {!past && !event.is_host && (
+          <button onClick={toggleReminder} title={reminder ? "Reminder on" : "Remind me before it starts"} aria-label={reminder ? "Reminder on" : "Remind me"} style={barBtn}>
+            <Bell size={17} fill={reminder ? "var(--ink)" : "none"} />
+          </button>
+        )}
+        <button onClick={share} title="Share" aria-label="Share" style={barBtn}><Share2 size={17} /></button>
+      </>} />
       {/* Hero banner — v7 overlays the header on the image rather than stacking a bar above it */}
       <div style={{ position: "relative" }}>
         <div style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 3, display: "flex", alignItems: "center", gap: 8, padding: "10px 16px" }}>

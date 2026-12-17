@@ -1,5 +1,6 @@
 "use client";
 
+import { StickyDetailBar, barBtn } from "@/components/StickyDetailBar";
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -311,6 +312,13 @@ export default function ListingDetailPage() {
 
   return (
     <div className="w-full max-w-[680px] flex flex-col pb-24">
+      {/* v9 [1]: Back · title · save/share stay reachable once the photo scrolls away. */}
+      <StickyDetailBar fallback="/market" title={listing.title} trailing={<>
+        <button onClick={toggleLike} title={liked ? "Saved" : "Save"} aria-label={liked ? "Saved" : "Save"} style={barBtn}>
+          <Heart size={18} fill={liked ? "var(--stamp-red)" : "none"} color={liked ? "var(--stamp-red)" : "currentColor"} />
+        </button>
+        <button onClick={share} title="Share" aria-label="Share" style={barBtn}><Share2 size={17} /></button>
+      </>} />
       {reporting && (
         <ReportSheet targetType="listing" targetId={listing.id} title="Report listing" onClose={() => setReporting(false)} />
       )}
