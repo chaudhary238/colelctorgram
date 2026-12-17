@@ -43,9 +43,10 @@ Copy `backend/.env.example` → `backend/.env` and `frontend/.env.local` (set `N
 
 ## Deployment
 
-- **Backend** → Railway (Singapore region) via [backend/Dockerfile](backend/Dockerfile); managed Postgres plugin in the same region. `railway.toml` runs `alembic upgrade head` then starts uvicorn.
-- **Frontend** → Cloudflare Pages (set `NEXT_PUBLIC_API_URL` to the Railway URL).
-- **Media** → Cloudflare R2.
+- **Backend** → Render (Singapore) via [backend/Dockerfile](backend/Dockerfile), whose CMD runs `alembic upgrade head` then starts uvicorn; Postgres on Neon (ap-southeast-1).
+- **Frontend** → Vercel (set `NEXT_PUBLIC_API_URL` to the API URL).
+- **Media** → Cloudflare R2, served from `media.scorred.com` (Cloudflare cache + Image Transformations).
+- Branches: `main` → QA (qa.scorred.com), `beta` → closed beta (beta.scorred.com).
 
 Set `APP_ENV=production` plus a strong `SECRET_KEY`, `DATABASE_URL`, `FRONTEND_URL`, and R2 credentials — the backend **refuses to start** in production with insecure defaults. Target cost ~$10–20/month through early Phase 1. Full plan and migration path (to an in-country Mumbai VPS later) in the [Decisions Log](.claude/DECISIONS.md).
 
@@ -60,4 +61,4 @@ Set `APP_ENV=production` plus a strong `SECRET_KEY`, `DATABASE_URL`, `FRONTEND_U
 
 ## Status
 
-**Phase 1 — web app + admin console built** (real API, mock removed). Deploy-ready (Dockerfile + Railway config + production guards). Remaining before public launch: backend test suite + CI. See [TODO](.claude/TODO.md). Mobile app is Phase 2; payments/livestream/ML are Phase 3.
+**Phase 1 — web app + admin console built** (real API, mock removed). Deploy-ready (Dockerfile + production guards). Remaining before public launch: backend test suite + CI. See [TODO](.claude/TODO.md). Mobile app is Phase 2; payments/livestream/ML are Phase 3.

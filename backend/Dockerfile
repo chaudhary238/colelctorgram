@@ -23,8 +23,7 @@ EXPOSE 8000
 
 # Default: run migrations then start the server. This is exec-form `sh -c`, so the shell
 # interprets `&&` and `${PORT}` properly — unlike Render's Docker Command field, which
-# execs without a shell. Railway still overrides this via railway.toml startCommand;
-# Render should leave its Docker Command BLANK so this CMD is used.
+# execs without a shell. Render should leave its Docker Command BLANK so this CMD is used.
 # SINGLE WORKER ONLY — realtime (app/ws/manager.py) and the feed cache
 # (app/services/feed_cache.py) are in-process; add Redis pub/sub for both
 # BEFORE adding --workers or a second instance, or WS delivery silently breaks.
