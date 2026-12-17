@@ -80,4 +80,22 @@ async def get_user_badges(
     case = await gm.trophy_case(db, user)
     case["user"] = _user_public(user)
     case["is_me"] = viewer is not None and viewer.id == user.id
+    # v9 "You earned a badge" popup (owner only): the newest season badge awarded after
+    # the user last saw their badges. Never-seen users only get one from the last 7 days.
+    case["new_badge"] = None
+    if case["is_me"] and case["badges"]:
+        from datetime import datetime, timedelta, timezone
+        cutoff = user.badges_seen_at or (datetime.now(timezone.utc) - timedelta(days=7))
+        fresh = [b for b in case["badges"] if b.get("awarded_at") and datetime.fromisoformat(b["awarded_at"]) > cutoff]
+        if fresh:
+            case["new_badge"] = max(fresh, key=lambda b: b["awarded_at"])
     return case
+
+
+@router.post("/users/me/badges/seen", status_code=204)
+async def mark_badges_seen(db: AsyncSession = Depends(get_db), viewer: User = Depends(get_current_user)):
+    """Dismiss the 'You earned a badge' popup/banner until the next badge lands."""
+    from datetime import datetime, timezone
+    if not viewer:
+        raise HTTPException(status_code=401, detail="Sign in")
+    viewer.badges_seen_at = datetime.now(timezone.utc)

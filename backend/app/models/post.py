@@ -36,6 +36,10 @@ class Post(Base):
     # (posts that don't fit a category). `category` stays the PRIMARY (first real one,
     # NULL for Other) so existing filters, indexes and scoring keep working.
     categories: Mapped[list[str] | None] = mapped_column(PG_ARRAY(Text), nullable=True)
+    # v9 share cards: a SNAPSHOT of the card this post shows (kind item | collection |
+    # shelf | rank | badge + the facts drawn on it), so an old post never re-renders
+    # with today's rank. Share-card posts earn no XP (founder 2026-12-17).
+    share_card: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     # hashtag filter (DF-10), e.g. ["#NewDrops"] — pg ARRAY so .contains() works (GIN-indexed)
     tags: Mapped[list[str]] = mapped_column(PG_ARRAY(Text), default=list)
 

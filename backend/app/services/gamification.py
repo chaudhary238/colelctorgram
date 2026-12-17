@@ -618,7 +618,42 @@ async def leaderboard(db: AsyncSession, *, period: str, me: User | None) -> dict
 
     rows = [_row(u, int(pts or 0), me) for (u, pts) in raw]
     standing = await _my_standing(db, me, period, since, use_lifetime, rows)
+    if standing:
+        standing.update(await _share_facts(db, me, standing, rows, since, use_lifetime))
     return {"period": period, "rows": rows, "me": standing}
+
+
+async def _share_facts(db, me, standing, rows, since, use_lifetime) -> dict:
+    """v9 rank share cards: lifetime/weekly XP, ranked-up-this-week, the person just
+    above (for 'Climbing'), and the board size (for 'Top N%')."""
+    xp = me.xp or 0
+    xp_week = await _windowed_xp(db, me.id, week_start())
+    tier, before = tier_of(xp), tier_of(max(0, xp - xp_week))
+    rank, pts = standing["rank"], standing["points"]
+    above = None
+    if rank > 1:
+        if rank - 2 < len(rows):
+            r = rows[rank - 2]
+            above = {"handle": r["handle"], "name": r["name"], "points": r["points"]}
+        elif use_lifetime:
+            u = (await db.execute(select(User).where(User.xp > pts, User.is_admin.is_(False))
+                                  .order_by(User.xp.asc()).limit(1))).scalar_one_or_none()
+            if u:
+                above = {"handle": u.handle, "name": u.name, "points": u.xp or 0}
+    if use_lifetime:
+        total = await _scalar(db, select(func.count()).select_from(User).where(User.is_admin.is_(False), User.xp > 0))
+    else:
+        sub = (select(XpEvent.user_id).join(User, User.id == XpEvent.user_id)
+               .where(XpEvent.created_at >= since, User.is_admin.is_(False)).group_by(XpEvent.user_id).subquery())
+        total = await _scalar(db, select(func.count()).select_from(sub))
+    return {
+        "xp": xp,
+        "xp_week": xp_week,
+        "ranked_up_this_week": tier["id"] != before["id"],
+        "prev_tier_name": before["name"] if tier["id"] != before["id"] else None,
+        "above": above,
+        "total": total,
+    }
 
 
 def _row(u: User, points: int, me: User | None) -> dict:
@@ -628,6 +663,7 @@ def _row(u: User, points: int, me: User | None) -> dict:
         "name": "You" if (me is not None and u.id == me.id) else u.name,
         "avatar_url": u.avatar_url,
         "points": points,
+        "xp": u.xp or 0,  # v9 data.jsx: lifetime XP beside the period points
         "tier_id": tier_of(u.xp or 0)["id"],
         "tier_name": tier_of(u.xp or 0)["name"],
         "badge": feed_badge(u),
@@ -698,6 +734,7 @@ def badge_payload(b: SeasonBadge) -> dict:
         "period": b.period,
         "title": b.title,
         "bonus_xp": b.bonus_xp,
+        "awarded_at": b.awarded_at.isoformat() if b.awarded_at else None,
     }
 
 

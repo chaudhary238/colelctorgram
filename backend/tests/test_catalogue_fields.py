@@ -257,3 +257,30 @@ async def test_public_community_joins_instantly_private_needs_approval(client, d
     assert pub.json()["join_state"] == "member"         # v9: public = anyone can join
     priv = await client.post(f"/v1/communities/{ids[True]}/join", headers=fan["headers"])
     assert priv.json()["join_state"] == "requested"     # private = approval
+
+
+@pytest.mark.asyncio
+async def test_share_card_post_no_xp_and_snapshot(client, db):
+    from sqlalchemy import select
+    from app.models.user import User
+    u = await signup_verified(client, "sharer")
+    me = (await db.execute(select(User).where(User.handle == "sharer"))).scalar_one()
+    await db.refresh(me)
+    before = me.xp or 0
+    card = {"kind": "rank", "period": "week", "rank": 3, "points": 120, "tier": "Hunter", "card": "podium"}
+    r = await client.post("/v1/posts", headers=u["headers"], json={
+        "type": "showcase", "body": "Finished 3rd on the Scorred leaderboard this week.", "images": [],
+        "tags": ["leaderboard"], "categories": ["general"], "share_card": card})
+    assert r.status_code == 201, r.text
+    await db.refresh(me)
+    assert (me.xp or 0) == before                      # share-card posts earn no XP
+    p = (await client.get(f"/v1/posts/{r.json()['id']}", headers=u["headers"])).json()
+    assert p["share_card"] == card
+    bad = await client.post("/v1/posts", headers=u["headers"], json={"type": "showcase", "body": "x", "images": [], "share_card": {"kind": "nope"}})
+    assert bad.status_code == 422
+    lb = (await client.get("/v1/rewards/leaderboard?period=all", headers=u["headers"])).json()
+    if lb["me"]:
+        assert {"xp", "xp_week", "ranked_up_this_week", "above", "total"} <= set(lb["me"])
+    b = (await client.get(f"/v1/users/{u['handle']}/badges", headers=u["headers"])).json()
+    assert "new_badge" in b
+    assert (await client.post("/v1/users/me/badges/seen", headers=u["headers"])).status_code == 204

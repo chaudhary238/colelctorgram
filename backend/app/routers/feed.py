@@ -429,6 +429,7 @@ def _post_dict(p: Post, author: Optional[User], is_liked: bool, is_saved: bool, 
         # v8 Cards.jsx:844-898 SharedListingCard — listing summary for share-to-feed
         # posts (null on ordinary posts; prices in paise).
         "ref_listing": ref_listing,
+        "share_card": p.share_card,
         **_iso_fields(p),
         "review_rating": p.review_rating,
         "poll_options": p.poll_options,

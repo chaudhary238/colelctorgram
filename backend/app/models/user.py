@@ -48,6 +48,8 @@ class User(Base):
     # Extra privacy/safety settings (DF-23): {messaging: everyone|followers|none,
     #   wishlist: public|followers|private, show_online: bool}
     privacy_prefs: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    # v9 "You earned a badge" popup: badges awarded after this are new to the user.
+    badges_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # (seller "tier" removed 2026-07-18 — "Top Seller"/"Trusted" were static & underivable
     #  since deals are off-platform. Trust is now the vouch count; see Vouch model.)

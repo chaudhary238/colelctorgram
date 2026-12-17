@@ -42,12 +42,30 @@ def _iso_fields(post: Post) -> dict:
     }
 
 
+SHARE_CARD_KINDS = {"item", "collection", "shelf", "rank", "badge"}
+
+
+def _clean_share_card(card: Optional[dict]) -> Optional[dict]:
+    """Accept a share-card snapshot: known kind, plain JSON, small (no images inlined)."""
+    import json
+    if not card:
+        return None
+    if card.get("kind") not in SHARE_CARD_KINDS:
+        raise HTTPException(status_code=422, detail="Unknown share card")
+    raw = json.dumps(card)
+    if len(raw) > 8000:
+        raise HTTPException(status_code=422, detail="Share card is too large")
+    return json.loads(raw)
+
+
 class CreatePostBody(BaseModel):
     type: str  # showcase | discussion | review | poll | iso
     body: str = ""
     title: Optional[str] = None  # DF-30d optional display title
     # v9: one or more categories ("general" = Other). `category` alone still works.
     categories: Optional[list[str]] = None
+    # v9 share card snapshot ({"kind": "item"|"collection"|"shelf"|"rank"|"badge", ...}).
+    share_card: Optional[dict] = None
     images: list[str] = []
     tags: list[str] = []  # hashtags, e.g. ["#NewDrops"] (DF-10)
     category: Optional[str] = None
@@ -163,6 +181,7 @@ async def create_post(
         title=(body.title or None),
         body=body.body or "",
         images=body.images,
+        share_card=_clean_share_card(body.share_card),
         categories=(_cats := post_categories.normalise(body.categories, body.category)),
         category=post_categories.primary(_cats),
         tags=[t if t.startswith("#") else f"#{t}" for t in body.tags],
@@ -188,7 +207,11 @@ async def create_post(
 
     # XP (dedup'd on post id): showcase/poll/ISO posts all earn the +25 showcase
     # award (v6 DV6-04); reviews earn +15.
-    if body.type in ("showcase", "poll", "iso"):
+    # v9 (founder 2026-12-17): one-tap share-card posts earn NO XP — otherwise
+    # re-sharing cards would farm the +25 showcase award.
+    if post.share_card:
+        pass
+    elif body.type in ("showcase", "poll", "iso"):
         await award_xp(db, current_user, "showcase", ref_id=str(post.id), ref_type="post")
     elif body.type == "review":
         await award_xp(db, current_user, "review", ref_id=str(post.id), ref_type="post")
@@ -343,6 +366,7 @@ async def get_post(
         "community_name": community_name,
         "author_role": author_role,
         "ref_listing": ref_listing,
+        "share_card": post.share_card,
         "likes_count": post.likes_count,
         "comments_count": post.comments_count,
         "saves_count": post.saves_count,
