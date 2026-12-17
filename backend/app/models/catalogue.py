@@ -34,6 +34,9 @@ class Catalogue(Base):
     # TCG language/set, manufacturer, source link + price, extra photo URLs).
     # Founder 2026-09-27: stored, NEVER shown — keep it out of every API serializer.
     attributes: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    # v9 public database fields — canonical values from app/data/catalogue_fields.json
+    # (founder 2026-12-17). Shown on the item page and filterable; `attributes` stays hidden.
+    fields: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
 
     submitted_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     # DV6-13 — trust-by-default moderation: community entries are live immediately and

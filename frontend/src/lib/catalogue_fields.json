@@ -1,0 +1,596 @@
+{
+ "_doc": "Canonical database fields per category, from design_v9 DbSchema.jsx. Founder decision 2026-12-17: the v9 lists are canonical, and values outside them map to the closest option or to Other. The backend copy (app/data) and frontend copy (src/lib) are shared, and a test keeps them identical.",
+ "schema": {
+  "figures": [
+   {
+    "id": "brand",
+    "label": "Brand",
+    "options": [
+     "Hot Toys",
+     "Sideshow",
+     "Prime 1 Studio",
+     "XM Studios",
+     "Iron Studios",
+     "Queen Studios",
+     "Threezero",
+     "Bandai",
+     "Hasbro",
+     "McFarlane Toys",
+     "Mezco",
+     "NECA",
+     "Mattel",
+     "Super7",
+     "Medicom Toy",
+     "Good Smile Company",
+     "Max Factory",
+     "Kotobukiya",
+     "Banpresto",
+     "Kaiyodo",
+     "Beast Kingdom",
+     "Hiya Toys",
+     "Storm Collectibles",
+     "Jada Toys",
+     "Funko",
+     "Mondo",
+     "Damtoys",
+     "Inart",
+     "Other"
+    ]
+   },
+   {
+    "id": "line",
+    "label": "Line",
+    "options": [
+     "S.H.Figuarts",
+     "Figuarts ZERO",
+     "Marvel Legends",
+     "Star Wars: The Black Series",
+     "G.I. Joe Classified",
+     "Transformers Studio Series",
+     "Masters of the Universe Origins",
+     "DC Multiverse",
+     "Spawn",
+     "Mafex",
+     "Figma",
+     "Nendoroid",
+     "Pop Up Parade",
+     "Revoltech",
+     "One:12 Collective",
+     "Movie Masterpiece (MMS)",
+     "Television Masterpiece (TMS)",
+     "Cosbaby",
+     "Premium Format",
+     "Statue / Diorama line",
+     "Other"
+    ]
+   },
+   {
+    "id": "type",
+    "label": "Type",
+    "options": [
+     "Action figure",
+     "Statue",
+     "Bust",
+     "Scale figure (PVC)",
+     "Prize figure",
+     "Chibi / Nendoroid",
+     "Vinyl figure",
+     "Other"
+    ]
+   },
+   {
+    "id": "franchise",
+    "label": "Franchise",
+    "options": [
+     "Marvel",
+     "DC",
+     "Star Wars",
+     "Dragon Ball",
+     "Naruto",
+     "One Piece",
+     "Demon Slayer",
+     "Jujutsu Kaisen",
+     "My Hero Academia",
+     "Attack on Titan",
+     "Gundam",
+     "Transformers",
+     "G.I. Joe",
+     "Masters of the Universe",
+     "TMNT",
+     "Godzilla",
+     "Alien & Predator",
+     "Halo",
+     "Pokémon",
+     "Harry Potter",
+     "Lord of the Rings",
+     "Original / Other"
+    ]
+   },
+   {
+    "id": "scale",
+    "label": "Scale",
+    "options": [
+     "1/1",
+     "1/2",
+     "1/3",
+     "1/4",
+     "1/6",
+     "1/7",
+     "1/8",
+     "1/10",
+     "1/12",
+     "1/18",
+     "Non-scale",
+     "Other"
+    ]
+   }
+  ],
+  "diecast": [
+   {
+    "id": "brand",
+    "label": "Brand",
+    "options": [
+     "Hot Wheels",
+     "Matchbox",
+     "Tomica",
+     "Mini GT",
+     "Tarmac Works",
+     "Inno64",
+     "Pop Race",
+     "Kaido House",
+     "Majorette",
+     "Maisto",
+     "Bburago",
+     "Greenlight",
+     "Jada Toys",
+     "M2 Machines",
+     "Johnny Lightning",
+     "Auto World",
+     "AutoArt",
+     "Kyosho",
+     "Minichamps",
+     "Spark",
+     "Ottomobile",
+     "Norev",
+     "Solido",
+     "Welly",
+     "CMC",
+     "Schuco",
+     "Era Car",
+     "Other"
+    ]
+   },
+   {
+    "id": "line",
+    "label": "Line",
+    "options": [
+     "Hot Wheels Mainline",
+     "Hot Wheels Car Culture",
+     "Hot Wheels Boulevard",
+     "Hot Wheels Team Transport",
+     "Hot Wheels Pop Culture",
+     "Hot Wheels Fast & Furious",
+     "Red Line Club (RLC)",
+     "Matchbox Mainline",
+     "Matchbox Collectors",
+     "Tomica Regular",
+     "Tomica Premium",
+     "Tomica Limited Vintage",
+     "Mini GT",
+     "Tarmac Works Global64",
+     "Tarmac Works Hobby64",
+     "Inno64",
+     "Pop Race",
+     "Kaido House",
+     "Majorette",
+     "Other"
+    ]
+   },
+   {
+    "id": "scale",
+    "label": "Scale",
+    "options": [
+     "1/8",
+     "1/12",
+     "1/18",
+     "1/24",
+     "1/32",
+     "1/43",
+     "1/64",
+     "1/87",
+     "Other"
+    ]
+   },
+   {
+    "id": "vehicle",
+    "label": "Vehicle",
+    "options": [
+     "Car",
+     "Race car",
+     "Motorcycle",
+     "Truck & van",
+     "Aircraft",
+     "Military",
+     "Construction",
+     "Train",
+     "Other"
+    ]
+   },
+   {
+    "id": "make",
+    "label": "Make",
+    "options": [
+     "Nissan",
+     "Toyota",
+     "Honda",
+     "Mazda",
+     "Mitsubishi",
+     "Subaru",
+     "Porsche",
+     "Ferrari",
+     "Lamborghini",
+     "McLaren",
+     "Bugatti",
+     "Aston Martin",
+     "BMW",
+     "Mercedes-Benz",
+     "Audi",
+     "Volkswagen",
+     "Ford",
+     "Chevrolet",
+     "Dodge",
+     "Mahindra",
+     "Maruti Suzuki",
+     "Tata",
+     "Other"
+    ]
+   },
+   {
+    "id": "release",
+    "label": "Release",
+    "options": [
+     "Regular",
+     "Treasure Hunt",
+     "Super Treasure Hunt",
+     "Chase",
+     "Limited edition",
+     "Other"
+    ]
+   }
+  ],
+  "kits": [
+   {
+    "id": "brand",
+    "label": "Brand",
+    "options": [
+     "LEGO",
+     "Bandai",
+     "Kotobukiya",
+     "Tamiya",
+     "Hasegawa",
+     "Aoshima",
+     "Fujimi",
+     "Wave",
+     "Good Smile Company",
+     "Revell",
+     "Airfix",
+     "Italeri",
+     "Eduard",
+     "Trumpeter",
+     "Academy",
+     "Meng",
+     "Dragon",
+     "Takom",
+     "Zvezda",
+     "Cada",
+     "Mould King",
+     "Bluebrixx",
+     "Nanoblock",
+     "Keeppley",
+     "Pantasy",
+     "Other"
+    ]
+   },
+   {
+    "id": "kitType",
+    "label": "Kit type",
+    "options": [
+     "Gunpla",
+     "Plastic model kit",
+     "Brick building set",
+     "Resin kit",
+     "Metal model",
+     "Other"
+    ]
+   },
+   {
+    "id": "grade",
+    "label": "Grade",
+    "options": [
+     "SD",
+     "EG",
+     "HG",
+     "RG",
+     "MG",
+     "MGEX",
+     "PG",
+     "RE/100",
+     "Full Mechanics",
+     "Hi-Resolution",
+     "Other"
+    ]
+   },
+   {
+    "id": "theme",
+    "label": "LEGO theme",
+    "options": [
+     "Icons",
+     "Technic",
+     "Star Wars",
+     "Ideas",
+     "Architecture",
+     "Speed Champions",
+     "Harry Potter",
+     "Marvel",
+     "Botanicals",
+     "Ninjago",
+     "City",
+     "Creator 3-in-1",
+     "Art",
+     "Ultimate Collector Series",
+     "Other"
+    ]
+   },
+   {
+    "id": "subject",
+    "label": "Subject",
+    "options": [
+     "Mecha",
+     "Car",
+     "Motorcycle",
+     "Aircraft",
+     "Military vehicle",
+     "Ship",
+     "Space",
+     "Character",
+     "Building & architecture",
+     "Other"
+    ]
+   },
+   {
+    "id": "scale",
+    "label": "Scale",
+    "options": [
+     "1/700",
+     "1/350",
+     "1/144",
+     "1/100",
+     "1/72",
+     "1/60",
+     "1/48",
+     "1/35",
+     "1/24",
+     "1/12",
+     "Non-scale",
+     "Other"
+    ]
+   }
+  ],
+  "designer": [
+   {
+    "id": "brand",
+    "label": "Brand",
+    "options": [
+     "Pop Mart",
+     "52Toys",
+     "Finding Unicorn",
+     "Toptoy",
+     "Rolife",
+     "Kidrobot",
+     "Medicom Toy",
+     "Funko",
+     "Tokidoki",
+     "Mighty Jaxx",
+     "Superplastic",
+     "Toy2R",
+     "Unbox Industries",
+     "Strangecat Toys",
+     "Dreams (Sonny Angel)",
+     "Dreams (Smiski)",
+     "AllRightsReserved",
+     "Coarse",
+     "Other"
+    ]
+   },
+   {
+    "id": "series",
+    "label": "Character / IP",
+    "options": [
+     "Labubu (The Monsters)",
+     "Skullpanda",
+     "Molly",
+     "Dimoo",
+     "Hirono",
+     "Crybaby",
+     "Hacipupu",
+     "Pucky",
+     "Peach Riot",
+     "Be@rbrick",
+     "Kaws",
+     "Dunny",
+     "Sonny Angel",
+     "Smiski",
+     "Janky",
+     "Other"
+    ]
+   },
+   {
+    "id": "format",
+    "label": "Format",
+    "options": [
+     "Blind box",
+     "Vinyl plush",
+     "Vinyl figure",
+     "Art figure",
+     "Funko Pop",
+     "Large / Mega",
+     "Other"
+    ]
+   },
+   {
+    "id": "size",
+    "label": "Size",
+    "options": [
+     "Standard",
+     "100%",
+     "400%",
+     "1000%",
+     "Mega",
+     "Other"
+    ]
+   }
+  ],
+  "tcg": [
+   {
+    "id": "game",
+    "label": "Game",
+    "options": [
+     "Pokémon",
+     "Magic: The Gathering",
+     "Yu-Gi-Oh!",
+     "One Piece",
+     "Disney Lorcana",
+     "Dragon Ball Super",
+     "Digimon",
+     "Flesh and Blood",
+     "Weiss Schwarz",
+     "Union Arena",
+     "Star Wars Unlimited",
+     "Gundam Card Game",
+     "Sports cards",
+     "Other"
+    ]
+   },
+   {
+    "id": "set",
+    "label": "Set",
+    "options": []
+   },
+   {
+    "id": "product",
+    "label": "Product",
+    "options": [
+     "Single card",
+     "Booster pack",
+     "Booster box",
+     "Elite Trainer Box",
+     "Collection box / tin",
+     "Starter deck",
+     "Sealed case",
+     "Promo",
+     "Other"
+    ]
+   },
+   {
+    "id": "language",
+    "label": "Language",
+    "options": [
+     "English",
+     "Japanese",
+     "Korean",
+     "Chinese",
+     "Other"
+    ]
+   },
+   {
+    "id": "rarity",
+    "label": "Rarity",
+    "options": [
+     "Common",
+     "Uncommon",
+     "Rare",
+     "Holo rare",
+     "Ultra rare",
+     "Secret rare",
+     "Illustration rare",
+     "Alt art",
+     "Promo",
+     "Other"
+    ]
+   }
+  ]
+ },
+ "tcg_sets": {
+  "Pokémon": [
+   "Mega Evolution",
+   "Destined Rivals",
+   "Journey Together",
+   "Prismatic Evolutions",
+   "Surging Sparks",
+   "Stellar Crown",
+   "Twilight Masquerade",
+   "Temporal Forces",
+   "Paldean Fates",
+   "Scarlet & Violet 151",
+   "Obsidian Flames",
+   "Other"
+  ],
+  "Magic: The Gathering": [
+   "Edge of Eternities",
+   "Final Fantasy",
+   "Tarkir: Dragonstorm",
+   "Aetherdrift",
+   "Foundations",
+   "Duskmourn",
+   "Bloomburrow",
+   "Modern Horizons 3",
+   "Outlaws of Thunder Junction",
+   "Other"
+  ],
+  "Yu-Gi-Oh!": [
+   "Alliance Insight",
+   "Supreme Darkness",
+   "Rage of the Abyss",
+   "Quarter Century Bonanza",
+   "25th Anniversary Rarity Collection",
+   "Other"
+  ],
+  "One Piece": [
+   "OP-01 Romance Dawn",
+   "OP-05 Awakening of the New Era",
+   "OP-07 500 Years in the Future",
+   "OP-09 Emperors in the New World",
+   "OP-10 Royal Blood",
+   "EB-01 Memorial Collection",
+   "PRB-01 Premium Booster",
+   "Other"
+  ],
+  "Disney Lorcana": [
+   "Archazia’s Island",
+   "Azurite Sea",
+   "Shimmering Skies",
+   "Ursula’s Return",
+   "Into the Inklands",
+   "Rise of the Floodborn",
+   "The First Chapter",
+   "Other"
+  ]
+ },
+ "conditional": {
+  "grade": {
+   "when": "kitType",
+   "is": "Gunpla"
+  },
+  "theme": {
+   "when": "brand",
+   "is": "LEGO"
+  },
+  "rarity": {
+   "when": "product",
+   "is": "Single card"
+  },
+  "set": {
+   "dependsOn": "game"
+  }
+ }
+}
