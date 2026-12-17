@@ -10,6 +10,7 @@ import { fireToast, fireXpToast } from "@/components/gamification";
 import { BackButton } from "@/components/BackButton";
 import { DetailHeader } from "@/components/DetailHeader";
 import { ReportCatalogueSheet } from "@/components/ReportCatalogueSheet";
+import { ContributeCard, ContributeSheet } from "@/components/DbContribute";
 import { Tag } from "@/components/ui";
 import { ItemPageBody, type RatingAggregate } from "@/components/ItemPageBody";
 
@@ -40,6 +41,10 @@ interface DbEntry {
   wishlists_count: number;
   viewer_item: { id: string; status: string } | null;
   submitted_by_handle: string | null;
+  // v9 — public fields, review state, credits.
+  fields?: Record<string, string>;
+  reviewed?: boolean;
+  contributors_count?: number;
   // DV8 §2 — catalogue-entry rating aggregate + the caller's own score.
   rating_avg: number | null;
   rating_count: number;
@@ -54,6 +59,7 @@ export default function DbEntryPage() {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [contributing, setContributing] = useState(false);
   const [wishBusy, setWishBusy] = useState(false);
   const [adding, setAdding] = useState(false);
 
@@ -147,6 +153,9 @@ export default function DbEntryPage() {
   // Owned / pre-order rows never reach the render — load() hands them to /item/{id}.
   const viewerStatus = entry.viewer_item?.status ?? null;
 
+  // v9: your own entry, still pending review → Edit / Delete instead of Contribute.
+  const ownPending = !!user?.handle && user.handle === entry.submitted_by_handle && !entry.reviewed;
+
   return (
     <div className="w-full max-w-[680px] flex flex-col pb-24">
       {/* v9 [1]: Back + title once the photo scrolls away. */}
@@ -178,9 +187,11 @@ export default function DbEntryPage() {
           title={entry.title}
           metaLine={[entry.brand, entry.scale !== "—" ? entry.scale : null, entry.year].filter(Boolean).join(" · ")}
           provenance={{
-            isVerified: entry.is_verified,
+            isVerified: !!entry.reviewed || entry.is_verified,
             addedBy: entry.submitted_by_handle,
             isYou: !!user?.handle && user.handle === entry.submitted_by_handle,
+            sku: entry.sku,
+            contributorsCount: entry.contributors_count ?? 0,
           }}
           // v8 :200 — hidden only on YOUR DB-contribution rows (isWish = the intel
           // status — the teal attribution pill covers those); star-wishlisting never
@@ -191,6 +202,9 @@ export default function DbEntryPage() {
           about={{ description: entry.description, brand: entry.brand, year: entry.year }}
           rating={{ sku: entry.sku, initial: rating }}
           sku={entry.sku}
+          details={{ category: entry.category, brand: entry.brand, fields: entry.fields ?? {} }}
+          onImprove={() => setContributing(true)}
+          contribute={<ContributeCard ownPending={ownPending} onOpen={() => setContributing(true)} />}
         />
       </div>
 
@@ -234,6 +248,7 @@ export default function DbEntryPage() {
       </div>
 
       {reporting && <ReportCatalogueSheet sku={entry.sku} onClose={() => setReporting(false)} />}
+      {contributing && <ContributeSheet sku={entry.sku} reviewed={!!entry.reviewed} ownPending={ownPending} onClose={() => setContributing(false)} />}
     </div>
   );
 }

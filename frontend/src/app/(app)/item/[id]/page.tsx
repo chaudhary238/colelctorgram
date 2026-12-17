@@ -8,6 +8,7 @@ import {
   ArrowLeft, ArrowLeftRight, Check, Clock, Flag, Gift, Lock, MoreHorizontal, Pencil, PlusCircle, Search, Send, SlidersHorizontal, Star, Tag as TagIcon, Trash2, X,
 } from "lucide-react";
 import { BackButton } from "@/components/BackButton";
+import { ContributeCard, ContributeSheet } from "@/components/DbContribute";
 import { ReportCatalogueSheet } from "@/components/ReportCatalogueSheet";
 import { api } from "@/lib/api";
 import { track } from "@/lib/analytics";
@@ -82,6 +83,12 @@ interface CatEntry {
   sku: string;
   is_verified: boolean;
   submitted_by_handle: string | null;
+  // v9 — public fields, review state, credits.
+  category?: string;
+  brand?: string;
+  fields?: Record<string, string>;
+  reviewed?: boolean;
+  contributors_count?: number;
   collectors_count: number;
   wishlists_count: number;
   description: string | null;
@@ -334,6 +341,7 @@ export default function ItemDetailPage() {
   const [soldBusy, setSoldBusy] = useState(false);
 
   const [reporting, setReporting] = useState(false); // DV6-13 — report this catalogue entry
+  const [contributing, setContributing] = useState(false); // v9 Contribute to this
   // Star = wishlist (taxonomy 2026-07-11) — non-owner only; lands in Saved → Wishlist.
   const [wishlisted, setWishlisted] = useState(false);
   const [wishBusy, setWishBusy] = useState(false);
@@ -591,6 +599,8 @@ export default function ItemDetailPage() {
 
   // Contributor line: catalogue submitter first; an intel row falls back to its owner.
   const addedBy = cat?.submitted_by_handle ?? (isIntel ? item.owner_handle ?? null : null);
+  // v9: your own catalogue entry, still pending review → Edit / Delete instead of Contribute.
+  const ownPendingEntry = !!cat && !!user?.handle && cat.submitted_by_handle === user.handle && !cat.reviewed;
 
   return (
     <div className="w-full max-w-[680px] flex flex-col pb-20">
@@ -640,9 +650,11 @@ export default function ItemDetailPage() {
           provenance={
             item.sku
               ? {
-                  isVerified: cat ? cat.is_verified : !!item.catalogue_is_verified,
+                  isVerified: cat ? !!cat.reviewed || cat.is_verified : !!item.catalogue_is_verified,
                   addedBy,
                   isYou: !!user?.handle && !!addedBy && user.handle === addedBy,
+                  sku: item.sku,
+                  contributorsCount: cat?.contributors_count ?? 0,
                 }
               : null
           }
@@ -697,6 +709,11 @@ export default function ItemDetailPage() {
           }}
           rating={item.sku && rating ? { sku: item.sku, initial: rating } : null}
           sku={item.sku}
+          // v9 Details + Contribute — same as the database entry page.
+          details={cat?.category ? { category: cat.category, brand: cat.brand ?? item.brand ?? null, fields: cat.fields ?? {} } : null}
+          // The sheet opens HERE — /db/{sku} hands an owned row back to this page.
+          onImprove={cat && item.sku ? () => setContributing(true) : undefined}
+          contribute={cat && item.sku ? <ContributeCard ownPending={ownPendingEntry} onOpen={() => setContributing(true)} /> : null}
         />
       </div>
 
@@ -908,6 +925,9 @@ export default function ItemDetailPage() {
       )}
       {reporting && item.sku && (
         <ReportCatalogueSheet sku={item.sku} onClose={() => setReporting(false)} />
+      )}
+      {contributing && item.sku && cat && (
+        <ContributeSheet sku={item.sku} reviewed={!!cat.reviewed} ownPending={ownPendingEntry} onClose={() => setContributing(false)} />
       )}
       {poEdit && (
         <EditPreorderSheet item={item} onClose={() => setPoEdit(false)}

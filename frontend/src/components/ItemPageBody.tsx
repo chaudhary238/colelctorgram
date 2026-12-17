@@ -18,6 +18,9 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { FeedBadge, goldFrameRing, hasGoldFrame, type FeedBadgeT } from "@/components/gamification";
+import { CreditsLine } from "@/components/DbContribute";
+import { PriceSpread } from "@/components/PriceSpread";
+import { fieldDefs } from "@/lib/catalogueFields";
 import { Avatar, ClampText, ConfirmDialog, Disclosure, IconButton, ProductPhoto, SealMark, ShimmerImg, Tag, statusLabel } from "@/components/ui";
 import { MentionInput, renderCommentBody } from "@/components/cards";
 import { conditionLabel, formatMoney } from "@/lib/catalog";
@@ -109,10 +112,13 @@ export function ItemPhotoCarousel({ images, tone, label, countInLabel = false }:
 /* ── Provenance — review state + contributor on ONE line (DV8 §2) ──
    "Scorred Reviewed" replaces the old "Scorred Verified" wording; the two stacked
    pill treatments are retired. */
-export function ProvenanceLine({ isVerified, addedBy, isYou }: {
+export function ProvenanceLine({ isVerified, addedBy, isYou, sku, contributorsCount }: {
   isVerified: boolean;
   addedBy: string | null; // contributor handle; null → "Scorred"
   isYou?: boolean;
+  /** v9: with a sku the credit reads "Added by @x · N contributors ›" → Contributors. */
+  sku?: string | null;
+  contributorsCount?: number;
 }) {
   // v8 :180 — an entry with NO contributor is the house catalogue's own, so it reads
   // Reviewed even without the explicit flag; only a user-contributed pending row waits.
@@ -122,15 +128,17 @@ export function ProvenanceLine({ isVerified, addedBy, isYou }: {
       {reviewed ? (
         <span style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "4px 10px", borderRadius: 999, background: "oklch(97% 0.01 30)", border: "1px solid oklch(85% 0.04 30)" }}>
           <SealMark size={14} />
-          <span style={{ fontSize: 11.5, color: "var(--ink-soft)", fontWeight: 600 }}>Scorred Reviewed</span>
+          <span style={{ fontSize: 11.5, color: "var(--ink-soft)", fontWeight: 600 }}>Reviewed by Scorred</span>
         </span>
       ) : (
         <span style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "4px 10px", borderRadius: 999, background: "var(--bone)", border: "1px solid var(--border-strong)" }}>
           <Clock size={12} style={{ color: "var(--ink-faint)", flexShrink: 0 }} />
-          <span style={{ fontSize: 11.5, color: "var(--ink-faint)", fontWeight: 600 }}>Pending Review</span>
+          <span style={{ fontSize: 11.5, color: "var(--ink-faint)", fontWeight: 600 }}>Pending review</span>
         </span>
       )}
-      {isYou || !addedBy ? (
+      {sku ? (
+        <CreditsLine sku={sku} addedBy={isYou ? "you" : addedBy} count={contributorsCount ?? 0} />
+      ) : isYou || !addedBy ? (
         <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11.5, color: "var(--verified-teal)" }}>
           <Eye size={12} style={{ flexShrink: 0 }} />
           Added by <b style={{ fontWeight: 700 }}>{isYou ? "@you" : "Scorred"}</b>
@@ -899,6 +907,43 @@ export function CatalogueComments({ sku }: { sku: string }) {
   );
 }
 
+/* ── Details — the category's v9 fields (catalogue_fields.json) ──
+   Known values in mono; a missing one reads "Add →" into the contribute flow. Conditional
+   fields (Grade, LEGO theme, Rarity) only show when they apply or have a value. */
+export interface DetailsInput {
+  category: string;
+  brand: string | null;
+  fields: Record<string, string>;
+}
+export function DetailsSection({ category, brand, fields, onImprove }: DetailsInput & { onImprove?: () => void }) {
+  const defs = fieldDefs(category);
+  if (!defs.length) return null;
+  const values: Record<string, string> = { ...fields };
+  if (brand && !values.brand) values.brand = brand;
+  else if (brand && values.brand === "Other") values.brand = brand; // show the maker, not the bucket
+  const rows = defs
+    .filter((f) => values[f.id] || !["grade", "theme", "rarity", "set"].includes(f.id) || (f.id === "set" && values.game))
+    .map((f) => ({ id: f.id, label: f.label, value: values[f.id] ?? null }));
+  return (
+    <Disclosure title="Details" defaultOpen style={{ borderBottom: "1px solid var(--border)" }}>
+      <div style={{ padding: "4px 0 14px" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
+          {rows.map((r) => (
+            <div key={r.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 13 }}>
+              <span style={{ color: "var(--ink-faint)" }}>{r.label}</span>
+              {r.value
+                ? <span style={{ fontFamily: "var(--font-mono)", fontWeight: 600, color: "var(--ink)", textAlign: "right" }}>{r.value}</span>
+                : onImprove
+                  ? <button type="button" onClick={onImprove} style={{ padding: 0, border: "none", background: "none", cursor: "pointer", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 12.5, color: "var(--verified-teal)" }}>Add →</button>
+                  : <span style={{ color: "var(--ink-ghost)" }}>—</span>}
+            </div>
+          ))}
+        </div>
+      </div>
+    </Disclosure>
+  );
+}
+
 /* ── The composed common body ────────────────────────────────── */
 export function ItemPageBody({
   images,
@@ -915,6 +960,9 @@ export function ItemPageBody({
   about,
   rating,
   sku,
+  details,
+  onImprove,
+  contribute,
 }: {
   images: string[];
   tone: string;
@@ -924,7 +972,7 @@ export function ItemPageBody({
   tags?: React.ReactNode;                 // status tags above the title (own copy only, v8 :170-174)
   title: string;
   metaLine?: string | null;               // "brand · scale · year" — category never shows here
-  provenance?: { isVerified: boolean; addedBy: string | null; isYou?: boolean } | null;
+  provenance?: { isVerified: boolean; addedBy: string | null; isYou?: boolean; sku?: string | null; contributorsCount?: number } | null;
   /** v8 :200 — "Est. value" ValueCard between provenance and the ownership card.
       Minor units; pass null when the ownership card already carries a private price
       or the copy is a wishlist row (v8 suppresses it there). */
@@ -935,6 +983,12 @@ export function ItemPageBody({
   rating?: { sku: string; initial: RatingAggregate } | null;
   /** Catalogue sku — enables the shared comment thread (DV8-18). Null → no thread. */
   sku?: string | null;
+  /** v9 Details section (catalogue entries). */
+  details?: DetailsInput | null;
+  /** v9 "Add →" / Contribute entry point. */
+  onImprove?: () => void;
+  /** v9 "Contribute to this" card under the details (rendered by the page). */
+  contribute?: React.ReactNode;
 }) {
   return (
     <>
@@ -949,7 +1003,9 @@ export function ItemPageBody({
           <div style={{ fontFamily: "var(--font-mono)", fontSize: 12.5, color: "var(--ink-faint)", marginBottom: 8 }}>{metaLine}</div>
         )}
         {provenance && <ProvenanceLine {...provenance} />}
-        {estValue != null && estValue > 0 && (
+        {/* Founder 2026-12-17: catalogue entries show every collector's price (PriceSpread),
+            not a single figure. Custom (non-catalogue) items keep the Est. value card. */}
+        {sku ? <PriceSpread sku={sku} /> : estValue != null && estValue > 0 && (
           /* v8 ValueCard (ProfileCollection.jsx :414) — label over a mono figure */
           <div style={{ marginBottom: 14 }}>
             <div style={{ background: "var(--paper-soft)", border: "1px solid var(--border)", borderRadius: 13, padding: "12px 14px" }}>
@@ -963,6 +1019,8 @@ export function ItemPageBody({
         {ownershipCard}
         {stats && <CommunityStatsRow {...stats} />}
         <AboutSection {...about} title={title} />
+        {details && <DetailsSection {...details} onImprove={onImprove} />}
+        {contribute}
         {rating && <RatingBlock key={`rating-${rating.sku}`} sku={rating.sku} initial={rating.initial} />}
         {sku && <CatalogueReviews key={`reviews-${sku}`} sku={sku} />}
       </div>
