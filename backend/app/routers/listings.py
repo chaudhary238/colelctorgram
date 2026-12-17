@@ -122,6 +122,7 @@ async def browse_listings(
     ship: Optional[bool] = None,
     saved: bool = False,
     liked: bool = False,
+    mine: bool = False,
     sort: str = "new",
     db: AsyncSession = Depends(get_db),
     viewer: User = Depends(get_current_user),
@@ -172,6 +173,13 @@ async def browse_listings(
         base = base.where(Listing.id.in_(
             select(ListingLike.listing_id).where(ListingLike.user_id == viewer.id)
         ))
+
+    # v9 Market "Listed by me" — server-side so paging, the result count and the filter
+    # sheet's live "Show N listings" are all correct (was a client pass over fetched pages).
+    if mine:
+        if not viewer:
+            return {"page": page, "limit": limit, "total": 0, "has_more": False, "items": []}
+        base = base.where(Listing.seller_id == viewer.id)
 
     total = (await db.execute(select(func.count()).select_from(base.subquery()))).scalar_one()
 

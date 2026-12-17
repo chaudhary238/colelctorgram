@@ -3,77 +3,94 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Search, Filter, Heart, X, Plus, Shield, ShoppingBag, Eye, Tag, MessageSquare } from "lucide-react";
+import { Search, SlidersHorizontal, Heart, X, Plus, Shield, ShoppingBag, Eye, Tag, MessageSquare } from "lucide-react";
 import { api } from "@/lib/api";
 import { useUser } from "@/lib/auth-context";
 import { ApiListing, ApiPost, MarketCard, refTone } from "@/components/cards";
 import { Avatar, Button, Money, ProductPhoto } from "@/components/ui";
-import { ADD_CATEGORIES, conditionsFor } from "@/lib/catalog";
-
-// Category multi-select (design: [] = All). ids match the substring stored on listings.
-// v8 MarketView renders these from the global CATEGORIES using chipLabel, in this
-// order (figures → diecast → kits → designer → tcg). Read from the shared list rather
-// than re-typed here — a local copy is how "Action Figure" and "Action Figures" ended up
-// naming the same category on two screens (Change Spec §4.2).
-const CATEGORIES = ADD_CATEGORIES;
+import { conditionsFor } from "@/lib/catalog";
+import { FilterSheet, AppliedFilterTags, SortDropdown, fsActiveCount, CAT_FILTER_OPTS, type FsField, type FsValues, type FsRange } from "@/components/FilterSheet";
 
 // QA 2026-08-04 §6 — the keep-for-later action is a LIKE that lives exactly as long
 // as the listing (the browse query is pinned to status == "available"). Saving-for-later
 // across time is what the catalogue wishlist is for. DV8 §6 settled the surface WORD:
 // the heart reads "Saved" everywhere (quick filter, sort, header, empty state) while
 // the mechanism stays the like endpoint.
+// v9: sort is a dropdown on the results row, with spelled-out labels. v9's code keeps
+// "Most saved" as a 4th option (its changelog lists 3) — code is truth.
 const SORTS = [
   { id: "new", label: "Newest" },
-  { id: "low", label: "Price ↑" },
-  { id: "high", label: "Price ↓" },
+  { id: "low", label: "Price: low to high" },
+  { id: "high", label: "Price: high to low" },
   { id: "liked", label: "Most saved" },
-] as const;
-type SortId = (typeof SORTS)[number]["id"];
+];
+type SortId = "new" | "low" | "high" | "liked";
 
+const ISO_SORTS = [
+  { id: "new", label: "Newest" },
+  { id: "budgetHigh", label: "Budget: high to low" },
+  { id: "budgetLow", label: "Budget: low to high" },
+];
 type IsoSort = "new" | "budgetHigh" | "budgetLow";
 
+// ── v9 shared filter sheet definitions ──
+// For sale: two switches on top, then Category, Price range, and Condition — which
+// only opens once a category is picked (condition words differ by category: figures
+// MISB/MIB, TCG Mint/Played). v9 shows one flat, de-duplicated condition list.
+const SALE_DEF: FsValues = { saved: false, mine: false, cats: [], price: { min: "", max: "" }, conds: [] };
+const SALE_FIELDS: FsField[] = [
+  { id: "saved", label: "Saved only", type: "toggle" },
+  { id: "mine", label: "Listed by me", type: "toggle" },
+  { id: "cats", label: "Category", type: "multi", options: CAT_FILTER_OPTS },
+  { id: "price", label: "Price", type: "range" },
+  {
+    id: "conds", label: "Condition", type: "multi",
+    optionsFor: (d) => ((d.cats as string[]) ?? [])
+      .flatMap((id) => conditionsFor(id))
+      .filter((o, i, a) => a.findIndex((x) => x.id === o.id) === i)
+      .map((o) => ({ id: o.id, label: o.label })),
+    disabledNote: (d) => (((d.cats as string[]) ?? []).length ? null : "Pick a category first"),
+  },
+];
+// Wanted: Category + Max budget (upper bound only).
+const ISO_DEF: FsValues = { cats: [], budget: { min: "", max: "" } };
+const ISO_FIELDS: FsField[] = [
+  { id: "cats", label: "Category", type: "multi", options: CAT_FILTER_OPTS },
+  { id: "budget", label: "Max budget", type: "range", maxOnly: true },
+];
+
+/** Listing query for a filter value — shared by the grid fetch and the sheet's live count. */
+function saleParams(f: FsValues, sort: string, q: string, pageNum: number, limit: number) {
+  const p = new URLSearchParams();
+  p.set("limit", String(limit));
+  p.set("page", String(pageNum));
+  p.set("sort", sort);
+  if (q.trim()) p.set("q", q.trim());
+  (f.cats as string[]).forEach((c) => p.append("category", c));
+  // DV8-10 — condition ids are the stored per-category ids; conditionLabel handles legacy.
+  (f.conds as string[]).forEach((c) => p.append("condition", c));
+  const price = f.price as FsRange;
+  if (price.min) p.set("min_price", String(Number(price.min) * 100));
+  if (price.max) p.set("max_price", String(Number(price.max) * 100));
+  if (f.saved) p.set("liked", "true");
+  if (f.mine) p.set("mine", "true"); // server-side since v9 (was a client pass)
+  return p.toString();
+}
+
+/** True below 360px — v9 [6] shortens the Market search placeholder to "Search". */
+function useNarrow() {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 359px)");
+    const on = () => setNarrow(mq.matches);
+    on();
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return narrow;
+}
+
 const PAGE_SIZE = 24;
-
-function FilterLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--slate-400)", marginBottom: 8 }}>
-      {children}
-    </div>
-  );
-}
-
-// `red` = the v8 quick-filter treatment (Saved / Listed by me light up stamp-red);
-// every other chip keeps the slate-900 active state from the Database sheet.
-function FilterChip({ active, onClick, children, icon: Icon, red, fillIcon }: {
-  active?: boolean; onClick: () => void; children: React.ReactNode;
-  icon?: React.ElementType; red?: boolean; fillIcon?: boolean;
-}) {
-  const activeBg = red ? "var(--stamp-red)" : "var(--slate-900)";
-  return (
-    <button type="button" onClick={onClick} style={{
-      display: "inline-flex", alignItems: "center", gap: red ? 6 : 5,
-      padding: "7px 13px", borderRadius: 10, cursor: "pointer", transition: "all 120ms",
-      border: `1px solid ${active ? activeBg : "var(--slate-200)"}`,
-      background: active ? activeBg : "var(--slate-50)", color: active ? "var(--paper)" : "var(--slate-700)",
-      fontFamily: "var(--font-body)", fontWeight: active && red ? 700 : 500, fontSize: 12.5, whiteSpace: "nowrap", lineHeight: 1,
-    }}>
-      {Icon && <Icon size={red ? 14 : 13} strokeWidth={1.75} fill={fillIcon && active ? "currentColor" : "none"} />}
-      {children}
-    </button>
-  );
-}
-
-// Boxed ₹ numeric input (From/To price range + the ISO Max budget field).
-// v8:281,287,349 — border-strong on paper-soft, same tokens as the search field.
-function PriceInput({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
-  return (
-    <div style={{ flex: 1, minWidth: 0, boxSizing: "border-box", display: "flex", alignItems: "center", gap: 6, height: 44, padding: "0 12px", borderRadius: 11, border: "1px solid var(--border-strong)", background: "var(--paper-soft)" }}>
-      <span style={{ fontFamily: "var(--font-mono)", fontSize: 14, color: "var(--ink-faint)" }}>₹</span>
-      <input value={value} onChange={(e) => onChange(e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" placeholder={placeholder}
-        style={{ flex: 1, minWidth: 0, border: "none", background: "transparent", outline: "none", fontFamily: "var(--font-mono)", fontWeight: 600, fontSize: 14.5, color: "var(--ink)" }} />
-    </div>
-  );
-}
 
 // ── Search field with the filter trigger living INSIDE it (v8 Database pattern),
 // plus the board's red primary action to its right (v8 MarketView MarketSearchRow).
@@ -82,23 +99,25 @@ function MarketSearchRow({ q, onQ, placeholder, activeCount, onFilter, actionLab
   activeCount: number; onFilter: () => void;
   actionLabel: string; actionHref: string; actionIcon: React.ElementType;
 }) {
+  const narrow = useNarrow();
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 16px" }}>
       <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 9, height: 44, padding: "0 14px", borderRadius: 12, border: "1px solid var(--border-strong)", background: "var(--paper-soft)" }}>
         <Search size={18} style={{ color: "var(--ink-faint)", flexShrink: 0 }} />
-        <input value={q} onChange={(e) => onQ(e.target.value)} placeholder={placeholder}
+        <input value={q} onChange={(e) => onQ(e.target.value)} placeholder={narrow ? "Search" : placeholder} aria-label={placeholder}
           style={{ flex: 1, minWidth: 0, border: "none", background: "transparent", outline: "none", fontFamily: "var(--font-body)", fontSize: 14.5, color: "var(--ink)" }} />
         {q && (
           <button type="button" onClick={() => onQ("")} aria-label="Clear search" style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--ink-faint)", display: "flex", flexShrink: 0 }}>
             <X size={15} />
           </button>
         )}
+        <span style={{ width: 1, height: 20, background: "var(--border-strong)", flexShrink: 0 }} />
         <button type="button" onClick={onFilter} aria-label={`Filters${activeCount ? ` · ${activeCount} active` : ""}`} style={{
           display: "flex", alignItems: "center", gap: 4, flexShrink: 0, padding: 0, marginRight: -2,
           background: "none", border: "none", cursor: "pointer",
-          color: activeCount ? "var(--stamp-red-ink)" : "var(--ink-faint)",
+          color: activeCount ? "var(--stamp-red-ink)" : "var(--ink-mute)",
         }}>
-          <Filter size={18} strokeWidth={2} />
+          <SlidersHorizontal size={18} strokeWidth={2} />
           {activeCount > 0 && <span style={{ fontFamily: "var(--font-mono)", fontSize: 12, fontWeight: 700 }}>{activeCount}</span>}
         </button>
       </div>
@@ -258,17 +277,10 @@ export default function MarketPage() {
 
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
-  const [showFilter, setShowFilter] = useState(false);
   const [sort, setSort] = useState<SortId>("new");
-  const [cats, setCats] = useState<string[]>([]);
-  const [minPrice, setMinPrice] = useState("");
-  const [maxPrice, setMaxPrice] = useState("");
-  const [conds, setConds] = useState<string[]>([]);
-  // DV8 quick filters — Saved rides the like endpoint (liked=true, server-side);
-  // "Listed by me" has no /listings query param, so it filters the fetched pages
-  // client-side on the is_mine flag the browse payload already carries.
-  const [savedOnly, setSavedOnly] = useState(false);
-  const [mineOnly, setMineOnly] = useState(false);
+  const [sf, setSf] = useState<FsValues>(SALE_DEF);
+  const [sheet, setSheet] = useState<string | null>(null); // null | "all" | a field id
+  const savedOnly = !!sf.saved, mineOnly = !!sf.mine;
 
   // Debounce the search box so each keystroke doesn't hit the API.
   useEffect(() => {
@@ -276,21 +288,10 @@ export default function MarketPage() {
     return () => clearTimeout(t);
   }, [query]);
 
-  const buildParams = useCallback((pageNum: number) => {
-    const p = new URLSearchParams();
-    p.set("limit", String(PAGE_SIZE));
-    p.set("page", String(pageNum));
-    p.set("sort", sort);
-    if (debouncedQuery.trim()) p.set("q", debouncedQuery.trim());
-    cats.forEach((c) => p.append("category", c));
-    // DV8-10 — chips carry the stored condition ids directly (per-category vocabulary);
-    // the backend stores the same ids for new listings, conditionLabel handles legacy.
-    conds.forEach((c) => p.append("condition", c));
-    if (minPrice) p.set("min_price", String(Number(minPrice) * 100));
-    if (maxPrice) p.set("max_price", String(Number(maxPrice) * 100));
-    if (savedOnly) p.set("liked", "true");
-    return p.toString();
-  }, [sort, debouncedQuery, cats, conds, minPrice, maxPrice, savedOnly]);
+  const buildParams = useCallback(
+    (pageNum: number) => saleParams(sf, sort, debouncedQuery, pageNum, PAGE_SIZE),
+    [sf, sort, debouncedQuery],
+  );
 
   // Refetch from page 1 whenever a filter/search/sort changes.
   useEffect(() => {
@@ -319,47 +320,14 @@ export default function MarketPage() {
       .finally(() => setLoadingMore(false));
   };
 
-  const toggleArr = (set: React.Dispatch<React.SetStateAction<string[]>>, val: string) =>
-    set((a) => (a.includes(val) ? a.filter((x) => x !== val) : [...a, val]));
-
-  // Condition vocabulary is category-specific (figures use MISB/MIB, TCG uses
-  // Mint/Played) — chips only appear once a category narrows them down, and with
-  // ≥2 categories selected each category gets its own sub-headed group (v8
-  // MarketView.jsx:296-311) instead of one deduped soup.
-  // Sub-heads use chipLabel (singular) — same wording as the chips (v8:98).
-  const condsByCat = useMemo(() => cats.map((id) => ({
-    cat: id,
-    label: CATEGORIES.find((c) => c.id === id)?.chipLabel ?? id,
-    options: conditionsFor(id),
-  })), [cats]);
-
-  // Deselecting a category drops its now-orphaned condition picks (v8 MarketView) —
-  // done in the toggle handler, not an effect, so state settles in one render.
-  const toggleCat = (val: string) => {
-    const next = cats.includes(val) ? cats.filter((x) => x !== val) : [...cats, val];
-    setCats(next);
-    if (next.length > 0) {
-      const allowed = next.flatMap((cid) => conditionsFor(cid).map((c) => c.id));
-      setConds((cs) => cs.filter((c) => allowed.includes(c)));
-    }
-  };
-
-  const activeCount = [
-    sort !== "new", cats.length > 0, minPrice !== "", maxPrice !== "",
-    conds.length > 0, savedOnly, mineOnly,
-  ].filter(Boolean).length;
-
-  const resetAll = () => {
-    setSort("new"); setCats([]); setMinPrice(""); setMaxPrice("");
-    setConds([]); setSavedOnly(false); setMineOnly(false); setQuery("");
-  };
+  const activeCount = fsActiveCount(SALE_FIELDS, sf, SALE_DEF);
+  const resetAll = () => { setSf(SALE_DEF); setSort("new"); setQuery(""); };
 
   const filtersActive = activeCount > 0 || debouncedQuery.trim() !== "";
   const isEmpty = !loading && total === 0 && !filtersActive;
 
-  // "Listed by me" is a client-side pass over the fetched pages (no server param).
-  const shown = useMemo(() => (mineOnly ? list.filter((l) => l.is_mine) : list), [list, mineOnly]);
-  const shownCount = mineOnly ? shown.length : total;
+  const shown = list;
+  const shownCount = total;
 
   // ── Wanted (ISO) board state ──
   // Data source: the feed with its server-side type filter (routers/feed.py takes
@@ -368,10 +336,8 @@ export default function MarketPage() {
   const [allIso, setAllIso] = useState<ApiPost[]>([]);
   const [isoLoading, setIsoLoading] = useState(true);
   const [isoQuery, setIsoQuery] = useState("");
-  const [isoFilterOpen, setIsoFilterOpen] = useState(false);
-  const [isoCats, setIsoCats] = useState<string[]>([]);
+  const [isf, setIsf] = useState<FsValues>(ISO_DEF);
   const [isoSort, setIsoSort] = useState<IsoSort>("new");
-  const [isoMaxBudget, setIsoMaxBudget] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -382,23 +348,31 @@ export default function MarketPage() {
     return () => { cancelled = true; };
   }, []);
 
-  const isoActiveCount = [isoCats.length > 0, isoSort !== "new", isoMaxBudget !== ""].filter(Boolean).length;
-  const isoReset = () => { setIsoCats([]); setIsoSort("new"); setIsoMaxBudget(""); setIsoQuery(""); };
+  const isoActiveCount = fsActiveCount(ISO_FIELDS, isf, ISO_DEF);
+  const isoReset = () => { setIsf(ISO_DEF); setIsoSort("new"); setIsoQuery(""); };
 
-  const isoList = useMemo(() => {
+  // Search + filters over the fetched ISO page (no sort) — also the sheet's live count.
+  const runIso = useCallback((f: FsValues) => {
     let l = allIso;
     if (isoQuery.trim()) {
       const q = isoQuery.toLowerCase();
       l = l.filter((p) => `${p.iso_item ?? ""} ${p.body} ${p.name ?? ""} ${p.handle ?? ""} ${p.iso_city ?? ""}`.toLowerCase().includes(q));
     }
-    if (isoCats.length > 0) l = l.filter((p) => isoCats.includes(p.category ?? ""));
+    const cats = f.cats as string[];
+    if (cats.length > 0) l = l.filter((p) => cats.includes(p.category ?? ""));
     // Budget input is rupees; iso_budget is paise. Open-budget posts (no figure)
     // pass a max-budget filter — v8 treats them as 0.
-    if (isoMaxBudget !== "") l = l.filter((p) => (p.iso_budget ?? 0) / 100 <= Number(isoMaxBudget));
+    const max = (f.budget as FsRange).max;
+    if (max !== "") l = l.filter((p) => (p.iso_budget ?? 0) / 100 <= Number(max));
+    return l;
+  }, [allIso, isoQuery]);
+
+  const isoList = useMemo(() => {
+    let l = runIso(isf);
     if (isoSort === "budgetHigh") l = [...l].sort((a, b) => (b.iso_budget ?? 0) - (a.iso_budget ?? 0));
     else if (isoSort === "budgetLow") l = [...l].sort((a, b) => (a.iso_budget ?? 0) - (b.iso_budget ?? 0));
     return l;
-  }, [allIso, isoQuery, isoCats, isoSort, isoMaxBudget]);
+  }, [runIso, isf, isoSort]);
 
   const BOARDS = [
     { id: "sale" as const, label: "For sale", icon: ShoppingBag, count: saleTabCount },
@@ -440,109 +414,19 @@ export default function MarketPage() {
             v8 Sep-20 (MarketView goToMySpace({sell:true})) — the ?sell=1 flag makes
             My Space open its sell-intro modal ("you can only sell owned items"). */}
         {board === "sale" ? (
-          <MarketSearchRow q={query} onQ={setQuery} placeholder="Search listings, brands, sellers…"
-            activeCount={activeCount} onFilter={() => setShowFilter((v) => !v)}
+          <MarketSearchRow q={query} onQ={setQuery} placeholder="Search listings"
+            activeCount={activeCount} onFilter={() => setSheet("all")}
             actionLabel="Sell item" actionIcon={Tag} actionHref="/profile?sell=1" />
         ) : (
-          <MarketSearchRow q={isoQuery} onQ={setIsoQuery} placeholder="Search what collectors want…"
-            activeCount={isoActiveCount} onFilter={() => setIsoFilterOpen((v) => !v)}
+          <MarketSearchRow q={isoQuery} onQ={setIsoQuery} placeholder="Search wanted"
+            activeCount={isoActiveCount} onFilter={() => setSheet("all")}
             actionLabel="Post wanted" actionIcon={Plus} actionHref="/compose?type=iso" />
         )}
 
-        {board === "sale" && showFilter && (
-          <div style={{ borderTop: "1px solid var(--slate-200)", padding: "16px 16px 20px", display: "flex", flexDirection: "column", gap: 20, maxHeight: 460, overflowY: "auto" }}>
-            {/* Quick filters lead the sheet (v8) — Saved replaces the old header
-                heart button; "Listed by me" replaces nothing (new in v8). */}
-            <div>
-              <FilterLabel>Quick filters</FilterLabel>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <FilterChip red fillIcon active={savedOnly} onClick={() => setSavedOnly((v) => !v)} icon={Heart}>Saved</FilterChip>
-                <FilterChip red active={mineOnly} onClick={() => setMineOnly((v) => !v)} icon={Tag}>Listed by me</FilterChip>
-              </div>
-            </div>
-            <div>
-              <FilterLabel>Category</FilterLabel>
-              {/* v8:257 — chip row sits 8px under the label (sale sheet only);
-                  chips read chipLabel (singular — v8:259). */}
-              <div style={{ display: "flex", gap: 7, flexWrap: "wrap", marginTop: 8 }}>
-                {CATEGORIES.map((c) => <FilterChip key={c.id} active={cats.includes(c.id)} onClick={() => toggleCat(c.id)}>{c.chipLabel}</FilterChip>)}
-              </div>
-              {cats.length > 0 && (
-                <button type="button" onClick={() => setCats([])} style={{ marginTop: 7, background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--ink-faint)", fontFamily: "var(--font-body)", fontSize: 12 }}>Clear category selection</button>
-              )}
-            </div>
-            <div>
-              <FilterLabel>Sort by</FilterLabel>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                {SORTS.map((o) => <FilterChip key={o.id} active={sort === o.id} onClick={() => setSort(o.id)}>{o.label}</FilterChip>)}
-              </div>
-            </div>
-            <div>
-              <FilterLabel>Price range</FilterLabel>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, width: "100%" }}>
-                <PriceInput value={minPrice} onChange={setMinPrice} placeholder="From" />
-                <span style={{ flexShrink: 0, color: "var(--ink-faint)", fontSize: 13 }}>–</span>
-                <PriceInput value={maxPrice} onChange={setMaxPrice} placeholder="To" />
-              </div>
-            </div>
-            <div>
-              <FilterLabel>Condition</FilterLabel>
-              {cats.length === 0 ? (
-                <div style={{ display: "flex", alignItems: "center", gap: 7, padding: "10px 12px", borderRadius: 10, background: "var(--slate-50)", border: "1px dashed var(--slate-200)" }}>
-                  <Filter size={13} style={{ color: "var(--ink-faint)", flexShrink: 0 }} />
-                  <span style={{ fontSize: 11.5, color: "var(--ink-faint)", lineHeight: 1.4 }}>Pick a category above — conditions differ by category.</span>
-                </div>
-              ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: 11 }}>
-                  {condsByCat.map((group) => (
-                    <div key={group.cat}>
-                      {condsByCat.length > 1 && (
-                        <div style={{ fontSize: 11, fontWeight: 600, color: "var(--ink-faint)", marginBottom: 6 }}>{group.label}</div>
-                      )}
-                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                        {group.options.map((o) => (
-                          <FilterChip key={group.cat + o.id} active={conds.includes(o.id)} onClick={() => toggleArr(setConds, o.id)}>{o.label}</FilterChip>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-            {activeCount > 0 && (
-              <button type="button" onClick={resetAll} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--stamp-red-ink)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13, textAlign: "left" }}>Reset all filters</button>
-            )}
-          </div>
-        )}
-
-        {board === "wanted" && isoFilterOpen && (
-          <div style={{ borderTop: "1px solid var(--slate-200)", padding: "16px 16px 20px", display: "flex", flexDirection: "column", gap: 20, maxHeight: 420, overflowY: "auto" }}>
-            <div>
-              <FilterLabel>Category</FilterLabel>
-              {/* v8:335 — wanted sheet keeps no marginTop; chips read chipLabel. */}
-              <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
-                {CATEGORIES.map((c) => <FilterChip key={c.id} active={isoCats.includes(c.id)} onClick={() => toggleArr(setIsoCats, c.id)}>{c.chipLabel}</FilterChip>)}
-              </div>
-            </div>
-            <div>
-              <FilterLabel>Sort by</FilterLabel>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                <FilterChip active={isoSort === "new"} onClick={() => setIsoSort("new")}>Newest</FilterChip>
-                <FilterChip active={isoSort === "budgetHigh"} onClick={() => setIsoSort("budgetHigh")}>Budget ↓</FilterChip>
-                <FilterChip active={isoSort === "budgetLow"} onClick={() => setIsoSort("budgetLow")}>Budget ↑</FilterChip>
-              </div>
-            </div>
-            <div>
-              <FilterLabel>Max budget</FilterLabel>
-              <div style={{ display: "flex" }}>
-                <PriceInput value={isoMaxBudget} onChange={setIsoMaxBudget} placeholder="Any" />
-              </div>
-            </div>
-            {isoActiveCount > 0 && (
-              <button type="button" onClick={isoReset} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--stamp-red-ink)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13, textAlign: "left" }}>Reset all filters</button>
-            )}
-          </div>
-        )}
+        {/* v9: applied filters as removable red tags under the search row. */}
+        {board === "sale"
+          ? <AppliedFilterTags fields={SALE_FIELDS} value={sf} defaults={SALE_DEF} onChange={setSf} onOpen={setSheet} style={{ padding: "0 16px 12px", marginTop: -2 }} />
+          : <AppliedFilterTags fields={ISO_FIELDS} value={isf} defaults={ISO_DEF} onChange={setIsf} onOpen={setSheet} style={{ padding: "0 16px 12px", marginTop: -2 }} />}
       </div>
 
       {/* ── Content ── */}
@@ -552,9 +436,12 @@ export default function MarketPage() {
             <span style={{ fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--ink-faint)", letterSpacing: "0.04em" }}>
               {isoList.length} {isoList.length === 1 ? "ITEM WANTED" : "ITEMS WANTED"}
             </span>
-            {isoActiveCount > 0 && (
-              <button type="button" onClick={isoReset} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--stamp-red-ink)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12.5 }}>Clear filters</button>
-            )}
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              {isoActiveCount > 0 && (
+                <button type="button" onClick={isoReset} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--stamp-red-ink)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12.5 }}>Clear filters</button>
+              )}
+              <SortDropdown value={isoSort} options={ISO_SORTS} onChange={(v) => setIsoSort(v as IsoSort)} />
+            </div>
           </div>
           {isoLoading ? (
             /* QA design-consistency — same responsive grid as the For-sale board
@@ -607,9 +494,12 @@ export default function MarketPage() {
             <span style={{ fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--ink-faint)", letterSpacing: "0.04em" }}>
               {savedOnly ? `${shownCount} SAVED` : mineOnly ? `${shownCount} LISTED BY YOU` : `${shownCount} ${shownCount === 1 ? "LISTING" : "LISTINGS"}`}
             </span>
-            {filtersActive && (
-              <button type="button" onClick={resetAll} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--stamp-red-ink)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12.5 }}>Clear filters</button>
-            )}
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              {filtersActive && (
+                <button type="button" onClick={resetAll} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--stamp-red-ink)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12.5 }}>Clear filters</button>
+              )}
+              <SortDropdown value={sort} options={SORTS} onChange={(v) => setSort(v as SortId)} />
+            </div>
           </div>
           {/* v8:420 — gap 14, 14px sides, 32px bottom: byte-matches the Wanted
               board's grid so the two boards agree (sm:grid-cols-3 kept — web). */}
@@ -617,7 +507,7 @@ export default function MarketPage() {
             {shown.map((l) => <MarketCard key={l.id} listing={l} />)}
             {shown.length === 0 && (
               <div style={{ gridColumn: "1 / -1", display: "flex", flexDirection: "column", alignItems: "center", padding: "44px 0", color: "var(--ink-faint)", textAlign: "center" }}>
-                {savedOnly ? <Heart size={26} style={{ opacity: 0.35 }} /> : mineOnly ? <Tag size={26} style={{ opacity: 0.35 }} /> : <Filter size={26} style={{ opacity: 0.35 }} />}
+                {savedOnly ? <Heart size={26} style={{ opacity: 0.35 }} /> : mineOnly ? <Tag size={26} style={{ opacity: 0.35 }} /> : <SlidersHorizontal size={26} style={{ opacity: 0.35 }} />}
                 <div style={{ fontSize: 13.5, marginTop: 10 }}>
                   {savedOnly ? "Nothing saved yet." : mineOnly ? "You have nothing listed right now." : "No listings match these filters."}
                 </div>
@@ -638,6 +528,16 @@ export default function MarketPage() {
           )}
         </>
       )}
+
+      {/* v9 shared filter sheet. For sale counts on the server (limit=1 → total) so the
+          number matches what Apply will show; Wanted counts the fetched ISO page. */}
+      {sheet && (board === "sale"
+        ? <FilterSheet fields={SALE_FIELDS} value={sf} defaults={SALE_DEF} focus={sheet} subtitle="For sale" noun={["listing", "listings"]}
+            countFor={(d) => api.get<{ total: number }>(`/listings?${saleParams(d, sort, debouncedQuery, 1, 1)}`).then((r) => r?.total ?? 0)}
+            onApply={(v) => { setSf(v); setSheet(null); }} onClose={() => setSheet(null)} />
+        : <FilterSheet fields={ISO_FIELDS} value={isf} defaults={ISO_DEF} focus={sheet} subtitle="Wanted" noun={["request", "requests"]}
+            countFor={(d) => runIso(d).length}
+            onApply={(v) => { setIsf(v); setSheet(null); }} onClose={() => setSheet(null)} />)}
     </div>
   );
 }

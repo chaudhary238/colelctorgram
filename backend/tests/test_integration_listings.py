@@ -82,3 +82,21 @@ async def test_price_drops_toggle_off_suppresses_alert(client):
     await client.patch(f"/v1/listings/{lid}", json={"price": 70000}, headers=seller["headers"])
 
     assert "price_drop" not in await _notif_kinds(client, buyer["headers"])
+
+
+async def test_browse_mine_filters_server_side(client):
+    """v9 Market "Listed by me": ?mine=true returns only the caller's listings, with a
+    matching total (the filter sheet's live count reads it)."""
+    seller = await signup_verified(client, "mineseller")
+    other = await signup_verified(client, "mineother")
+    mine_id = await _seller_listing(client, seller["headers"], price=10000)
+    await _seller_listing(client, other["headers"], price=20000)
+
+    r = await client.get("/v1/listings?mine=true", headers=seller["headers"])
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["total"] == 1
+    assert [x["id"] for x in body["items"]] == [mine_id]
+
+    everyone = await client.get("/v1/listings", headers=seller["headers"])
+    assert everyone.json()["total"] >= 2
