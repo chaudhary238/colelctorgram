@@ -5,6 +5,7 @@
  * rank card is always slot 1, slots 2–3 swap per route (ROUTE_WIDGETS), footer
  * last. Widgets that come back empty render nothing rather than a hollow card. */
 
+import { legalUrl } from "@/lib/legal";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -84,7 +85,9 @@ export function ContextualRail() {
       </div>
 
       <div className="px-1.5 pt-6 text-[11.5px] text-[var(--ink-ghost)]" style={{ lineHeight: 1.7 }}>
-        About · Help · Press · API · Communities · Events · Privacy · Terms
+        About · Help · Press · API · Communities · Events ·{" "}
+        <a href={legalUrl("privacy")} target="_blank" rel="noopener noreferrer" className="hover:underline">Privacy</a> ·{" "}
+        <a href={legalUrl("terms")} target="_blank" rel="noopener noreferrer" className="hover:underline">Terms</a>
         <br />
         <span style={{ letterSpacing: "0.04em" }}>© 2026 Scorred</span>
       </div>

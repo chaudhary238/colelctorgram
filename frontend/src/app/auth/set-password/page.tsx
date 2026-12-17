@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { api, clearTokens } from "@/lib/api";
 import { AuthShell, AuthTitle, AuthField, BlockButton } from "../_ui";
+import { legalUrl } from "@/lib/legal";
 
 export default function SetPasswordPage() {
   const [pw, setPw] = useState("");
@@ -104,6 +105,12 @@ export default function SetPasswordPage() {
           Log out
         </button>
       </div>
+      {/* v9 Onboarding.jsx:163 — the agreement line, linked to scorred.com/legal. */}
+      <p style={{ fontSize: 11.5, color: "var(--ink-faint)", textAlign: "center", lineHeight: 1.5, marginTop: 18 }}>
+        By continuing you agree to our{" "}
+        <a href={legalUrl("terms")} target="_blank" rel="noopener noreferrer" style={{ color: "var(--ink-mute)", textDecoration: "underline" }}>Terms of Service</a>{" "}and{" "}
+        <a href={legalUrl("privacy")} target="_blank" rel="noopener noreferrer" style={{ color: "var(--ink-mute)", textDecoration: "underline" }}>Privacy Policy</a>.
+      </p>
     </AuthShell>
   );
 }

@@ -6,9 +6,9 @@ import {
   ChevronLeft, ChevronRight, Eye, EyeOff, UserCog, Image as ImageIcon,
   ShieldCheck, UserPlus, MessageCircle, Heart, ArrowLeftRight, CalendarClock,
   Users, Tag as TagIcon, ShoppingBag, Ban, Info, Flag, FileText, ShieldQuestion,
-  Star, LogOut, Trash2, KeyRound, Download, Scale,
-} from "lucide-react";
+  Star, LogOut, Trash2, KeyRound, Download, Scale, ExternalLink } from "lucide-react";
 import { api, clearTokens } from "@/lib/api";
+import { openLegal } from "@/lib/legal";
 import { ConfirmDialog } from "@/components/ui";
 import { useUser, NotifPrefs, PrivacyPrefs } from "@/lib/auth-context";
 
@@ -307,8 +307,9 @@ export default function SettingsPage() {
       <SectionHeader id="support">Support</SectionHeader>
       <Row icon={<Info size={17} />} label="Help centre" onClick={() => flash("Help centre — coming soon")} />
       <Row icon={<Flag size={17} />} label="Report a bug" onClick={() => flash("Bug report — coming soon")} />
-      <Row icon={<FileText size={17} />} label="Terms of service" onClick={() => flash("Terms of service — coming soon")} />
-      <Row icon={<ShieldQuestion size={17} />} label="Privacy policy" onClick={() => flash("Privacy policy — coming soon")} />
+      {/* Founder 2026-12-17: legal pages open on scorred.com (one copy, shared with the site). */}
+      <Row icon={<FileText size={17} />} label="Terms of service" trailing={<ExternalLink size={15} style={{ color: "var(--ink-faint)" }} />} onClick={() => openLegal("terms")} />
+      <Row icon={<ShieldQuestion size={17} />} label="Privacy policy" trailing={<ExternalLink size={15} style={{ color: "var(--ink-faint)" }} />} onClick={() => openLegal("privacy")} />
       <Row icon={<Star size={17} />} label="Rate the app" onClick={() => flash("Thanks for the love! ⭐")} />
       <Row icon={<Scale size={17} />} label="Appeal a decision or raise a grievance" sub="We reply within 7 days (grievances: 15)" onClick={() => setAppealOpen(true)} />
 
