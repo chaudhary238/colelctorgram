@@ -76,7 +76,7 @@ export function BottomNav() {
                 className="text-[10px] leading-none"
                 style={{
                   fontWeight: active ? 700 : 400,
-                  color: active ? "var(--stamp-red)" : "var(--slate-400)",
+                  color: active ? "var(--stamp-red-ink)" : "var(--slate-400)",
                   letterSpacing: active ? "-0.01em" : "0.01em",
                   transition: "color 200ms",
                 }}

@@ -258,7 +258,7 @@ export default function EventManagePage() {
     return (
       <div className="w-full max-w-[680px]" style={{ padding: 20 }}>
         <EmptyNote>You don&rsquo;t host this event.</EmptyNote>
-        <Link href={`/events/${id}`} style={{ color: "var(--stamp-red)", fontSize: 14, fontWeight: 600 }}>Back to event</Link>
+        <Link href={`/events/${id}`} style={{ color: "var(--stamp-red-ink)", fontSize: 14, fontWeight: 600 }}>Back to event</Link>
       </div>
     );
   }
@@ -283,7 +283,7 @@ export default function EventManagePage() {
         title={pending ? "Pending approval" : "Manage event"}
         subtitle={event.title}
         trailing={!pending && (
-          <button onClick={share} title={shared ? "Link copied" : "Share"} style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 36, height: 36, borderRadius: 10, border: "1px solid var(--border)", color: shared ? "var(--stamp-red)" : "var(--ink)", background: "none", cursor: "pointer", flexShrink: 0 }}>
+          <button onClick={share} title={shared ? "Link copied" : "Share"} style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 36, height: 36, borderRadius: 10, border: "1px solid var(--border)", color: shared ? "var(--stamp-red-ink)" : "var(--ink)", background: "none", cursor: "pointer", flexShrink: 0 }}>
             <Share2 size={17} />
           </button>
         )}
@@ -326,7 +326,7 @@ export default function EventManagePage() {
 
         {cancelled && (
           <div style={{ display: "flex", gap: 12, alignItems: "center", padding: 14, background: "var(--bone)", border: "1px solid var(--border-strong)", borderRadius: 14, marginBottom: 16 }}>
-            <X size={18} style={{ color: "var(--stamp-red)" }} />
+            <X size={18} style={{ color: "var(--stamp-red-ink)" }} />
             <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--ink-soft)" }}>This event was {event.status === "rejected" ? "not approved" : "cancelled"}.</span>
           </div>
         )}
@@ -485,7 +485,7 @@ export default function EventManagePage() {
 
         {/* Cancel / withdraw */}
         {!cancelled && (
-          <button onClick={cancelEvent} disabled={busy} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, width: "100%", height: 46, borderRadius: 12, border: "1px solid var(--stamp-red)", background: "transparent", color: "var(--stamp-red)", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 14, cursor: busy ? "wait" : "pointer", marginTop: 4 }}>
+          <button onClick={cancelEvent} disabled={busy} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, width: "100%", height: 46, borderRadius: 12, border: "1px solid var(--stamp-red)", background: "transparent", color: "var(--stamp-red-ink)", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 14, cursor: busy ? "wait" : "pointer", marginTop: 4 }}>
             <X size={16} />{pending ? "Withdraw event" : "Cancel event"}
           </button>
         )}

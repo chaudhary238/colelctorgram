@@ -247,8 +247,8 @@ function AddToCollectionInner() {
               {/* DV8 — condition is REQUIRED: red * + inline "Required" + tried red borders. */}
               <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 18 }}>
                 <SectionLabel>Condition</SectionLabel>
-                <span style={{ color: tried && missCond ? "var(--stamp-red)" : "var(--ink-ghost)", fontSize: 13, fontWeight: 700 }}>*</span>
-                {tried && missCond && <span style={{ fontSize: 11, color: "var(--stamp-red)", marginLeft: "auto", fontWeight: 600 }}>Required</span>}
+                <span style={{ color: tried && missCond ? "var(--stamp-red-ink)" : "var(--ink-ghost)", fontSize: 13, fontWeight: 700 }}>*</span>
+                {tried && missCond && <span style={{ fontSize: 11, color: "var(--stamp-red-ink)", marginLeft: "auto", fontWeight: 600 }}>Required</span>}
               </div>
               {/* DV8 — v8 wrapping chips (r10, active --ink fill wt700), hint line BELOW the row.
                   Options are {id,label,hint} objects: render the LABEL, store the id. */}
@@ -350,12 +350,12 @@ function AddToCollectionInner() {
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 11, borderTop: "1px solid var(--border)" }}>
                 <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--ink)" }}>Balance due</span>
-                <span style={{ fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 17, color: "var(--stamp-red)" }}>₹{poBalance.toLocaleString("en-IN")}</span>
+                <span style={{ fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 17, color: "var(--stamp-red-ink)" }}>₹{poBalance.toLocaleString("en-IN")}</span>
               </div>
             </div>
           )}
 
-          {error && <div style={{ marginTop: 14, fontSize: 13, color: "var(--stamp-red)" }}>{error}</div>}
+          {error && <div style={{ marginTop: 14, fontSize: 13, color: "var(--stamp-red-ink)" }}>{error}</div>}
 
           {/* DV8 — Info glyph, not Camera (this note has nothing to do with photos). */}
           <div style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 16, fontSize: 11.5, color: "var(--ink-faint)", lineHeight: 1.45 }}>

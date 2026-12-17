@@ -362,7 +362,7 @@ export default function CommunityManagePage() {
     return (
       <div className="w-full max-w-[680px]" style={{ padding: 20 }}>
         <EmptyNote>You don&rsquo;t manage this community.</EmptyNote>
-        <Link href={`/community/${id}`} style={{ color: "var(--stamp-red)", fontSize: 14, fontWeight: 600 }}>Back to community</Link>
+        <Link href={`/community/${id}`} style={{ color: "var(--stamp-red-ink)", fontSize: 14, fontWeight: 600 }}>Back to community</Link>
       </div>
     );
   }
@@ -643,7 +643,7 @@ export default function CommunityManagePage() {
                   ) : (
                     /* v8 Button sm pair — Decline is the bone secondary with red ink; Approve is dark with the check. */
                     <div style={{ display: "flex", gap: 9, padding: "12px 13px 13px" }}>
-                      <button onClick={(e) => { e.stopPropagation(); setDecliningId(p.id); setDeclineReason(""); }} disabled={busy === p.id} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", height: 34, borderRadius: 9, border: "1px solid var(--border-strong)", background: "var(--bone)", color: "var(--stamp-red)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13, cursor: "pointer" }}>Decline</button>
+                      <button onClick={(e) => { e.stopPropagation(); setDecliningId(p.id); setDeclineReason(""); }} disabled={busy === p.id} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", height: 34, borderRadius: 9, border: "1px solid var(--border-strong)", background: "var(--bone)", color: "var(--stamp-red-ink)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13, cursor: "pointer" }}>Decline</button>
                       <button onClick={(e) => { e.stopPropagation(); approvePost(p.id); }} disabled={busy === p.id} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 34, borderRadius: 9, border: "1px solid var(--ink)", background: "var(--ink)", color: "var(--paper)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13, cursor: "pointer" }}><Check size={15} />Approve</button>
                     </div>
                   )}
@@ -703,7 +703,7 @@ export default function CommunityManagePage() {
                         </div>
                       </div>
                       <button type="button" onClick={() => { setRemoveTarget(m.handle); setRemoveReason(""); }} disabled={busy === m.handle} style={{
-                        ...pillBase, borderRadius: 9, border: "1px solid var(--stamp-red)", background: "var(--paper)", color: "var(--stamp-red)",
+                        ...pillBase, borderRadius: 9, border: "1px solid var(--stamp-red)", background: "var(--paper)", color: "var(--stamp-red-ink)",
                       }}>Remove member</button>
                     </div>
                   )}
@@ -763,7 +763,7 @@ export default function CommunityManagePage() {
             {/* v8 :316-321 — destructive foot: close/delete behind the red-outline door,
                 then the admin's own exit. */}
             <div style={{ marginTop: 22, paddingTop: 18, borderTop: "1px solid var(--border)" }}>
-              <Button variant="secondary" size="block" style={{ color: "var(--stamp-red)", borderColor: "var(--stamp-red)" }} icon={<X size={16} strokeWidth={2.4} />} onClick={() => setCloseOpen(true)}>
+              <Button variant="secondary" size="block" style={{ color: "var(--stamp-red-ink)", borderColor: "var(--stamp-red)" }} icon={<X size={16} strokeWidth={2.4} />} onClick={() => setCloseOpen(true)}>
                 Close or delete community
               </Button>
             </div>
@@ -889,7 +889,7 @@ function EditCommunitySheet({
         style={{ width: "100%", boxSizing: "border-box", height: 46, padding: "0 13px", borderRadius: 11, border: `1px solid ${detailsError ? "var(--stamp-red)" : "var(--border-strong)"}`, background: "var(--paper-soft)", fontFamily: "var(--font-body)", fontSize: 15, color: "var(--ink)", outline: "none", margin: detailsError ? "10px 0 0" : "10px 0 20px" }}
       />
       {/* A 409 duplicate-name comes back as the error detail — shown inline by the field. */}
-      {detailsError && <div style={{ fontSize: 12.5, color: "var(--stamp-red)", margin: "6px 0 20px" }}>{detailsError}</div>}
+      {detailsError && <div style={{ fontSize: 12.5, color: "var(--stamp-red-ink)", margin: "6px 0 20px" }}>{detailsError}</div>}
 
       <SectionLabel>Description</SectionLabel>
       <textarea
@@ -908,7 +908,7 @@ function EditCommunitySheet({
         rows={7}
         style={{ width: "100%", boxSizing: "border-box", padding: "12px 13px", borderRadius: 11, border: `1px solid ${rulesChars >= RULES_TOTAL_MAX_CHARS ? "var(--stamp-red)" : "var(--border-strong)"}`, background: "var(--paper-soft)", fontFamily: "var(--font-body)", fontSize: 13.5, color: "var(--ink)", outline: "none", resize: "vertical", margin: "10px 0 4px" }}
       />
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 11.5, color: rulesChars >= RULES_TOTAL_MAX_CHARS ? "var(--stamp-red)" : "var(--ink-faint)", lineHeight: 1.5 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 11.5, color: rulesChars >= RULES_TOTAL_MAX_CHARS ? "var(--stamp-red-ink)" : "var(--ink-faint)", lineHeight: 1.5 }}>
         <span>One rule per line.</span>
         <span style={{ flexShrink: 0, fontFamily: "var(--font-mono)" }}>{rulesChars}/{RULES_TOTAL_MAX_CHARS}</span>
       </div>

@@ -51,9 +51,9 @@ function Label({ children, required, missing, hint }: {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 9, marginTop: 20 }}>
       <SectionLabel>{children}</SectionLabel>
-      {required && <span style={{ color: missing ? "var(--stamp-red)" : "var(--ink-ghost)", fontSize: 13, fontWeight: 700 }}>*</span>}
+      {required && <span style={{ color: missing ? "var(--stamp-red-ink)" : "var(--ink-ghost)", fontSize: 13, fontWeight: 700 }}>*</span>}
       {hint && !missing && <span style={{ fontSize: 11, color: "var(--ink-ghost)", marginLeft: "auto" }}>{hint}</span>}
-      {missing && <span style={{ fontSize: 11, color: "var(--stamp-red)", marginLeft: "auto", fontWeight: 600 }}>Required</span>}
+      {missing && <span style={{ fontSize: 11, color: "var(--stamp-red-ink)", marginLeft: "auto", fontWeight: 600 }}>Required</span>}
     </div>
   );
 }
@@ -256,7 +256,7 @@ export default function CreateEventPage() {
           <div style={{ display: "flex", alignItems: "center", gap: 9, marginTop: 12, padding: "10px 13px", background: "var(--bone)", border: "1px solid var(--border)", borderRadius: 12 }}>
             <Info size={15} style={{ flexShrink: 0, color: "var(--ink-faint)" }} />
             <span style={{ flex: 1, fontSize: 12.5, color: "var(--ink-soft)" }}>Picked up where you left off.</span>
-            <button onClick={discardDraft} type="button" style={{ background: "none", border: "none", color: "var(--stamp-red)", fontSize: 12.5, fontWeight: 600, cursor: "pointer", padding: 4, whiteSpace: "nowrap" }}>
+            <button onClick={discardDraft} type="button" style={{ background: "none", border: "none", color: "var(--stamp-red-ink)", fontSize: 12.5, fontWeight: 600, cursor: "pointer", padding: 4, whiteSpace: "nowrap" }}>
               Discard draft
             </button>
           </div>
@@ -339,7 +339,7 @@ export default function CreateEventPage() {
         {pricing === "paid" && (
           <div style={{ marginTop: 11 }}>
             <MoneyField value={price} onChange={setPrice} cur={priceCur} onCur={setPriceCur} bad={tried && miss.price} placeholder="e.g. 500" />
-            {tried && miss.price && <div style={{ fontSize: 11.5, color: "var(--stamp-red)", marginTop: 6 }}>Add a ticket price.</div>}
+            {tried && miss.price && <div style={{ fontSize: 11.5, color: "var(--stamp-red-ink)", marginTop: 6 }}>Add a ticket price.</div>}
           </div>
         )}
 
@@ -369,7 +369,7 @@ export default function CreateEventPage() {
                   <div style={{ fontSize: 14, fontWeight: 600 }}>{createdCom.name}</div>
                   <div style={{ fontSize: 11.5, color: "var(--ink-faint)" }}>New community · you&rsquo;re the admin</div>
                 </div>
-                <button onClick={launchCreateCommunity} style={{ background: "none", border: "none", color: "var(--stamp-red)", fontSize: 12.5, fontWeight: 600, cursor: "pointer", padding: 4 }}>Edit</button>
+                <button onClick={launchCreateCommunity} style={{ background: "none", border: "none", color: "var(--stamp-red-ink)", fontSize: 12.5, fontWeight: 600, cursor: "pointer", padding: 4 }}>Edit</button>
               </div>
             ) : (
               <button onClick={launchCreateCommunity} type="button" style={{
@@ -417,7 +417,7 @@ export default function CreateEventPage() {
           </div>
         )}
 
-        {error && <div style={{ marginTop: 16, fontSize: 13, color: "var(--stamp-red)" }}>{error}</div>}
+        {error && <div style={{ marginTop: 16, fontSize: 13, color: "var(--stamp-red-ink)" }}>{error}</div>}
       </div>
 
       {/* v8 — the ONE submit affordance: a sticky footer CTA with the review caption. */}

@@ -90,9 +90,9 @@ function Lbl({ children, required, missing, hint }: {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 9 }}>
       <SectionLabel>{children}</SectionLabel>
-      {required && <span style={{ color: missing ? "var(--stamp-red)" : "var(--ink-ghost)", fontSize: 13, fontWeight: 700 }}>*</span>}
+      {required && <span style={{ color: missing ? "var(--stamp-red-ink)" : "var(--ink-ghost)", fontSize: 13, fontWeight: 700 }}>*</span>}
       {hint && !missing && <span style={{ fontSize: 11, color: "var(--ink-ghost)", marginLeft: "auto" }}>{hint}</span>}
-      {missing && <span style={{ fontSize: 11, color: "var(--stamp-red)", marginLeft: "auto", fontWeight: 600 }}>Required</span>}
+      {missing && <span style={{ fontSize: 11, color: "var(--stamp-red-ink)", marginLeft: "auto", fontWeight: 600 }}>Required</span>}
     </div>
   );
 }
@@ -524,7 +524,7 @@ export default function EditItemPage() {
             )}
           </div>
 
-          {error && <div style={{ marginTop: 12, fontSize: 13, color: "var(--stamp-red)" }}>{error}</div>}
+          {error && <div style={{ marginTop: 12, fontSize: 13, color: "var(--stamp-red-ink)" }}>{error}</div>}
         </div>
 
         {/* ONE sticky footer CTA — v8 :487-492: Button size "block" (52 / r14 / 16 /

@@ -526,7 +526,7 @@ export function AuthorLine({ post, showFollow, authorRole, reserveRight = 0 }: {
             </span>
           )}
           {post.status === "declined" && (
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "3px 7px", borderRadius: 6, background: "var(--stamp-red-soft)", color: "var(--stamp-red)", fontSize: 10, fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase", whiteSpace: "nowrap", flexShrink: 0 }}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "3px 7px", borderRadius: 6, background: "var(--stamp-red-soft)", color: "var(--stamp-red-ink)", fontSize: 10, fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase", whiteSpace: "nowrap", flexShrink: 0 }}>
               <X size={11} /> Declined
             </span>
           )}
@@ -541,7 +541,7 @@ export function AuthorLine({ post, showFollow, authorRole, reserveRight = 0 }: {
                 padding: "3px 8px", borderRadius: 999, cursor: busy ? "default" : "pointer",
                 lineHeight: 1, fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 11, whiteSpace: "nowrap",
                 background: following ? "transparent" : "var(--stamp-red-soft)",
-                color: following ? "var(--ink-faint)" : "var(--stamp-red)",
+                color: following ? "var(--ink-faint)" : "var(--stamp-red-ink)",
                 border: `1px solid ${following ? "var(--border-strong)" : "var(--stamp-red)"}`,
               }}
             >
@@ -582,7 +582,7 @@ export function renderCommentBody(text: string) {
         key={i}
         href={`/profile/${p.slice(1)}`}
         onClick={(e) => e.stopPropagation()}
-        style={{ color: "var(--stamp-red)", fontWeight: 700 }}
+        style={{ color: "var(--stamp-red-ink)", fontWeight: 700 }}
       >
         {p}
       </Link>
@@ -864,7 +864,7 @@ export function CommentThread({ postId, onCountChange }: { postId: string; onCou
                         <Pencil size={14} />Edit
                       </button>
                       {/* QA #27 — deleting a comment confirms first. */}
-                      <button onClick={() => { setConfirmDelete(c.id); setMenuId(null); }} style={{ width: "100%", display: "flex", alignItems: "center", gap: 8, padding: "10px 14px", background: "none", border: "none", cursor: "pointer", fontFamily: "var(--font-body)", fontSize: 13.5, color: "var(--stamp-red)", textAlign: "left" }}>
+                      <button onClick={() => { setConfirmDelete(c.id); setMenuId(null); }} style={{ width: "100%", display: "flex", alignItems: "center", gap: 8, padding: "10px 14px", background: "none", border: "none", cursor: "pointer", fontFamily: "var(--font-body)", fontSize: 13.5, color: "var(--stamp-red-ink)", textAlign: "left" }}>
                         <Trash2 size={14} />Delete
                       </button>
                     </div>
@@ -897,7 +897,7 @@ export function CommentThread({ postId, onCountChange }: { postId: string; onCou
             )}
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 16, padding: "5px 12px 0", fontSize: 12 }}>
-            <button onClick={() => like(c)} style={{ display: "flex", alignItems: "center", gap: 5, background: "none", border: "none", padding: 0, cursor: "pointer", color: c.is_liked ? "var(--stamp-red)" : "var(--ink-faint)", fontWeight: 600 }}>
+            <button onClick={() => like(c)} style={{ display: "flex", alignItems: "center", gap: 5, background: "none", border: "none", padding: 0, cursor: "pointer", color: c.is_liked ? "var(--stamp-red-ink)" : "var(--ink-faint)", fontWeight: 600 }}>
               <Heart size={14} fill={c.is_liked ? "var(--stamp-red)" : "none"} />{(c.likes_count ?? 0) > 0 ? c.likes_count : "Like"}
             </button>
             <button onClick={() => startReply(threadId, c)} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--ink-faint)", fontWeight: 600 }}>Reply</button>
@@ -1257,7 +1257,7 @@ export function PostCard({ post, showFollow = false, authorRole = null, canModer
               </button>
               {postMenuOpen && (
                 <div style={{ position: "absolute", top: "calc(100% + 4px)", right: 0, zIndex: 30, background: "var(--paper)", border: "1px solid var(--border-strong)", borderRadius: 11, boxShadow: "0 4px 18px rgba(0,0,0,0.13)", overflow: "hidden", minWidth: 120 }}>
-                  <button onClick={() => { setConfirmDeletePost(true); setPostMenuOpen(false); }} style={{ width: "100%", display: "flex", alignItems: "center", gap: 8, padding: "10px 14px", background: "none", border: "none", cursor: "pointer", fontFamily: "var(--font-body)", fontSize: 13.5, color: "var(--stamp-red)", textAlign: "left" }}>
+                  <button onClick={() => { setConfirmDeletePost(true); setPostMenuOpen(false); }} style={{ width: "100%", display: "flex", alignItems: "center", gap: 8, padding: "10px 14px", background: "none", border: "none", cursor: "pointer", fontFamily: "var(--font-body)", fontSize: 13.5, color: "var(--stamp-red-ink)", textAlign: "left" }}>
                     <Trash2 size={14} />Delete
                   </button>
                 </div>
@@ -2068,7 +2068,7 @@ export function CommunityCard({ community, pinned, onTogglePin }: {
           onClick={onTogglePin}
           title={pinned ? "Unpin" : "Pin to top (max 3)"}
           aria-label={pinned ? "Unpin community" : "Pin community to top"}
-          style={{ width: 30, height: 30, borderRadius: 999, flexShrink: 0, cursor: "pointer", border: `1px solid ${pinned ? "var(--stamp-red)" : "var(--slate-200)"}`, background: pinned ? "var(--stamp-red-soft)" : "var(--bone)", color: pinned ? "var(--stamp-red)" : "var(--ink-faint)", display: "flex", alignItems: "center", justifyContent: "center" }}
+          style={{ width: 30, height: 30, borderRadius: 999, flexShrink: 0, cursor: "pointer", border: `1px solid ${pinned ? "var(--stamp-red)" : "var(--slate-200)"}`, background: pinned ? "var(--stamp-red-soft)" : "var(--bone)", color: pinned ? "var(--stamp-red-ink)" : "var(--ink-faint)", display: "flex", alignItems: "center", justifyContent: "center" }}
         >
           <Pin size={13} strokeWidth={2.4} fill={pinned ? "currentColor" : "none"} />
         </button>

@@ -162,11 +162,11 @@ export function AccountDrawer({
           >
             <span
               className="flex items-center justify-center w-[34px] h-[34px] rounded-[10px] shrink-0"
-              style={{ background: "var(--stamp-red-soft)", color: "var(--stamp-red)" }}
+              style={{ background: "var(--stamp-red-soft)", color: "var(--stamp-red-ink)" }}
             >
               <LogOut size={17} strokeWidth={1.9} />
             </span>
-            <span className="text-[14.5px] font-semibold text-[var(--stamp-red)]">Log out</span>
+            <span className="text-[14.5px] font-semibold text-[var(--stamp-red-ink)]">Log out</span>
           </button>
         </div>
       </aside>

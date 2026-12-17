@@ -22,6 +22,8 @@
   --stamp-red:         #FF2442;
   --stamp-red-deep:    #E01F3A;
   --stamp-red-soft:    #FFE4E8;
+  /* v9 [10]: red used as TEXT or ICON colour (5.5:1 on white). Fills keep --stamp-red. */
+  --stamp-red-ink:     #D10E2C;
   --grail-gold:        #E8A33D;
   --grail-gold-deep:   #C48420;
   --grail-gold-soft:   #F8E6C4;

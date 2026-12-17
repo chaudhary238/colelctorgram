@@ -137,7 +137,7 @@ function TickChip({ active, onClick, children }: { active: boolean; onClick: () 
         borderRadius: 9, cursor: "pointer", transition: "all 120ms",
         border: `1px solid ${active ? "var(--stamp-red)" : "var(--border-strong)"}`,
         background: active ? "var(--stamp-red-soft)" : "var(--paper-soft)",
-        color: active ? "var(--stamp-red)" : "var(--ink-mute)",
+        color: active ? "var(--stamp-red-ink)" : "var(--ink-mute)",
         fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12.5,
         whiteSpace: "nowrap", lineHeight: 1.2,
       }}
@@ -471,7 +471,7 @@ function DatabasePageInner() {
                 display: "flex", alignItems: "center", gap: 4, flexShrink: 0,
                 height: 32, padding: "0 8px", marginRight: -8, borderRadius: 9, cursor: "pointer",
                 border: "none", background: "transparent",
-                color: filtersOn ? "var(--stamp-red)" : "var(--ink-faint)",
+                color: filtersOn ? "var(--stamp-red-ink)" : "var(--ink-faint)",
               }}
             >
               <Filter size={18} strokeWidth={2} />
@@ -529,7 +529,7 @@ function DatabasePageInner() {
                     border: "1px solid var(--border-strong)", borderRadius: 8, padding: "5px 11px",
                     background: "var(--paper-soft)",
                     cursor: draftDirty ? "pointer" : "not-allowed", opacity: draftDirty ? 1 : 0.45,
-                    color: draftDirty ? "var(--stamp-red)" : "var(--ink-faint)",
+                    color: draftDirty ? "var(--stamp-red-ink)" : "var(--ink-faint)",
                     fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12.5,
                   }}
                 >
@@ -584,7 +584,7 @@ function DatabasePageInner() {
           {/* Keyed to anyApplied, not filtersOn — the seeded-interest browse IS filtered
               even before the sheet is touched, and must stay clearable. */}
           {anyApplied && items !== null && (
-            <button onClick={() => { setCats([]); setScale(""); setSort(DEFAULT_SORT); }} style={{ marginLeft: 8, background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--stamp-red)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12 }}>
+            <button onClick={() => { setCats([]); setScale(""); setSort(DEFAULT_SORT); }} style={{ marginLeft: 8, background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--stamp-red-ink)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12 }}>
               Clear filters
             </button>
           )}
@@ -718,7 +718,7 @@ function DbTile({ item, onWishlist, onQuickAdd }: { item: DbItem; onWishlist: ()
             size={16}
             fill={wishlisted ? "var(--stamp-red)" : "none"}
             strokeWidth={1.9}
-            style={{ color: wishlisted ? "var(--stamp-red)" : "var(--ink-mute)" }}
+            style={{ color: wishlisted ? "var(--stamp-red-ink)" : "var(--ink-mute)" }}
           />
         </button>
 

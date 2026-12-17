@@ -178,7 +178,7 @@ export default function EventsPage() {
             <button type="button" onClick={openSheet} aria-label={`Filters${activeFilterCount ? ` · ${activeFilterCount} active` : ""}`} style={{
               display: "flex", alignItems: "center", gap: 4, flexShrink: 0, padding: 0,
               background: "none", border: "none", cursor: "pointer",
-              color: activeFilterCount ? "var(--stamp-red)" : "var(--slate-400)",
+              color: activeFilterCount ? "var(--stamp-red-ink)" : "var(--slate-400)",
             }}>
               <Filter size={17} strokeWidth={2} />
               {activeFilterCount > 0 && <span style={{ fontFamily: "var(--font-mono)", fontSize: 12, fontWeight: 700 }}>{activeFilterCount}</span>}
@@ -200,7 +200,7 @@ export default function EventsPage() {
                 {CHIP_LABEL[id] ?? ADD_CATEGORIES.find((c) => c.id === id)?.label ?? id}
               </CategoryChip>
             ))}
-            <button onClick={() => setEvCats([])} style={{ background: "none", border: "none", padding: "4px 2px", cursor: "pointer", color: "var(--stamp-red)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12.5 }}>Clear</button>
+            <button onClick={() => setEvCats([])} style={{ background: "none", border: "none", padding: "4px 2px", cursor: "pointer", color: "var(--stamp-red-ink)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12.5 }}>Clear</button>
           </div>
         )}
       </div>
@@ -240,7 +240,7 @@ export default function EventsPage() {
               <MapPin size={16} style={{ color: "var(--ink-faint)", flexShrink: 0, marginTop: 1 }} />
               <span style={{ fontSize: 12.5, color: "var(--ink-soft)", lineHeight: 1.5 }}>
                 No events in <b>{user.city}</b> yet — showing events from nearby cities.{" "}
-                <Link href="/events/new" style={{ color: "var(--stamp-red)", fontWeight: 600, textDecoration: "none" }}>List one →</Link>
+                <Link href="/events/new" style={{ color: "var(--stamp-red-ink)", fontWeight: 600, textDecoration: "none" }}>List one →</Link>
               </span>
             </div>
           )}

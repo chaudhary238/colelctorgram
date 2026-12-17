@@ -96,7 +96,7 @@ function MarketSearchRow({ q, onQ, placeholder, activeCount, onFilter, actionLab
         <button type="button" onClick={onFilter} aria-label={`Filters${activeCount ? ` · ${activeCount} active` : ""}`} style={{
           display: "flex", alignItems: "center", gap: 4, flexShrink: 0, padding: 0, marginRight: -2,
           background: "none", border: "none", cursor: "pointer",
-          color: activeCount ? "var(--stamp-red)" : "var(--ink-faint)",
+          color: activeCount ? "var(--stamp-red-ink)" : "var(--ink-faint)",
         }}>
           <Filter size={18} strokeWidth={2} />
           {activeCount > 0 && <span style={{ fontFamily: "var(--font-mono)", fontSize: 12, fontWeight: 700 }}>{activeCount}</span>}
@@ -510,7 +510,7 @@ export default function MarketPage() {
               )}
             </div>
             {activeCount > 0 && (
-              <button type="button" onClick={resetAll} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--stamp-red)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13, textAlign: "left" }}>Reset all filters</button>
+              <button type="button" onClick={resetAll} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--stamp-red-ink)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13, textAlign: "left" }}>Reset all filters</button>
             )}
           </div>
         )}
@@ -539,7 +539,7 @@ export default function MarketPage() {
               </div>
             </div>
             {isoActiveCount > 0 && (
-              <button type="button" onClick={isoReset} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--stamp-red)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13, textAlign: "left" }}>Reset all filters</button>
+              <button type="button" onClick={isoReset} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--stamp-red-ink)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13, textAlign: "left" }}>Reset all filters</button>
             )}
           </div>
         )}
@@ -553,7 +553,7 @@ export default function MarketPage() {
               {isoList.length} {isoList.length === 1 ? "ITEM WANTED" : "ITEMS WANTED"}
             </span>
             {isoActiveCount > 0 && (
-              <button type="button" onClick={isoReset} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--stamp-red)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12.5 }}>Clear filters</button>
+              <button type="button" onClick={isoReset} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--stamp-red-ink)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12.5 }}>Clear filters</button>
             )}
           </div>
           {isoLoading ? (
@@ -574,7 +574,7 @@ export default function MarketPage() {
                   <Button variant="primary" icon={<Plus size={16} />}>Post an ISO</Button>
                 </Link>
               ) : (
-                <button type="button" onClick={isoReset} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--stamp-red)", fontWeight: 600, fontFamily: "var(--font-body)", fontSize: 13 }}>Clear filters</button>
+                <button type="button" onClick={isoReset} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--stamp-red-ink)", fontWeight: 600, fontFamily: "var(--font-body)", fontSize: 13 }}>Clear filters</button>
               )}
             </div>
           ) : (
@@ -608,7 +608,7 @@ export default function MarketPage() {
               {savedOnly ? `${shownCount} SAVED` : mineOnly ? `${shownCount} LISTED BY YOU` : `${shownCount} ${shownCount === 1 ? "LISTING" : "LISTINGS"}`}
             </span>
             {filtersActive && (
-              <button type="button" onClick={resetAll} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--stamp-red)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12.5 }}>Clear filters</button>
+              <button type="button" onClick={resetAll} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--stamp-red-ink)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12.5 }}>Clear filters</button>
             )}
           </div>
           {/* v8:420 — gap 14, 14px sides, 32px bottom: byte-matches the Wanted
@@ -624,7 +624,7 @@ export default function MarketPage() {
                 {savedOnly && !mineOnly ? (
                   <div style={{ fontSize: 12.5, marginTop: 4, color: "var(--ink-ghost)" }}>Tap the heart on any listing to keep it here while it&rsquo;s live.</div>
                 ) : (
-                  <button type="button" onClick={resetAll} style={{ marginTop: 10, background: "none", border: "none", cursor: "pointer", color: "var(--stamp-red)", fontWeight: 600, fontFamily: "var(--font-body)", fontSize: 13 }}>Clear filters</button>
+                  <button type="button" onClick={resetAll} style={{ marginTop: 10, background: "none", border: "none", cursor: "pointer", color: "var(--stamp-red-ink)", fontWeight: 600, fontFamily: "var(--font-body)", fontSize: 13 }}>Clear filters</button>
                 )}
               </div>
             )}

@@ -329,7 +329,7 @@ function SuggestedRow({ u, divider }: { u: SuggestedUser; divider?: boolean }) {
         </div>
       </div>
       <button onClick={toggleFollow} disabled={busy} className="shrink-0 font-bold text-[12.5px]"
-        style={{ color: following ? "var(--ink-faint)" : "var(--stamp-red)", cursor: busy ? "default" : "pointer" }}>
+        style={{ color: following ? "var(--ink-faint)" : "var(--stamp-red-ink)", cursor: busy ? "default" : "pointer" }}>
         {following ? "Following" : "Follow"}
       </button>
     </div>

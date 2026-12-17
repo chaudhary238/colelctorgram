@@ -146,7 +146,7 @@ export function ShareSheet({ url, label, title, text: shareText, onClose }: {
             <div style={{ fontSize: 14, fontWeight: 600, color: "var(--ink)" }}>Copy link</div>
             <div style={{ fontSize: 12, color: "var(--ink-faint)", fontFamily: "var(--font-mono)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{url}</div>
           </div>
-          <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--stamp-red)", flexShrink: 0 }}>Copy</span>
+          <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--stamp-red-ink)", flexShrink: 0 }}>Copy</span>
         </button>
       </div>
     </div>

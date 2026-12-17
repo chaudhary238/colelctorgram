@@ -62,7 +62,7 @@ export default function LeaderboardPage() {
             <FilterChip key={o.id} active={period === o.id} onClick={() => setPeriod(o.id)}>{o.label}</FilterChip>
           ))}
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 9, fontSize: 11.5, color: ri.soon ? "var(--stamp-red)" : "var(--ink-faint)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 9, fontSize: 11.5, color: ri.soon ? "var(--stamp-red-ink)" : "var(--ink-faint)" }}>
           <Clock size={13} strokeWidth={2} />
           <span>{ri.label}</span>
         </div>

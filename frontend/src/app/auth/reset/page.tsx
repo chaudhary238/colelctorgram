@@ -39,7 +39,7 @@ function ResetForm() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-[var(--bone)] px-4">
       <div className="w-full max-w-sm bg-[var(--paper)] rounded-2xl shadow-[var(--shadow-3)] p-8">
-        <div style={{ width: 52, height: 52, borderRadius: 14, background: "var(--stamp-red-soft)", color: "var(--stamp-red)", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 16 }}>
+        <div style={{ width: 52, height: 52, borderRadius: 14, background: "var(--stamp-red-soft)", color: "var(--stamp-red-ink)", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 16 }}>
           <KeyRound size={24} />
         </div>
 
@@ -47,7 +47,7 @@ function ResetForm() {
           <>
             <h2 className="text-[22px] font-bold mb-1" style={{ fontFamily: "var(--font-display)" }}>Invalid reset link</h2>
             <p className="text-sm text-[var(--ink-mute)] mb-5">This link is missing or malformed. Request a new one.</p>
-            <Link href="/auth/forgot" className="text-sm font-semibold text-[var(--stamp-red)] hover:underline">Request a new link →</Link>
+            <Link href="/auth/forgot" className="text-sm font-semibold text-[var(--stamp-red-ink)] hover:underline">Request a new link →</Link>
           </>
         ) : done ? (
           <>
@@ -74,7 +74,7 @@ function ResetForm() {
                 className="w-full px-3 py-2.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--ink)] text-sm outline-none focus:border-[var(--stamp-red)] transition-colors"
                 placeholder="Confirm new password"
               />
-              {error && <p className="text-sm text-[var(--stamp-red)]">{error}</p>}
+              {error && <p className="text-sm text-[var(--stamp-red-ink)]">{error}</p>}
               <button type="submit" disabled={loading} className="w-full py-2.5 rounded-lg bg-[var(--stamp-red)] text-white font-semibold text-sm hover:bg-[var(--stamp-red-deep)] transition-colors disabled:opacity-60">
                 {loading ? "Updating…" : "Reset password"}
               </button>

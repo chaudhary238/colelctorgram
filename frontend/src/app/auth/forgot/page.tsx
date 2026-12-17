@@ -46,7 +46,7 @@ export default function ForgotPasswordPage() {
       {!sent ? (
         <form onSubmit={handleSubmit}>
           <AuthField label="Email" type="email" value={email} onChange={setEmail} placeholder="you@email.com" required />
-          {error && <p className="text-sm text-[var(--stamp-red)]" style={{ marginTop: 12 }}>{error}</p>}
+          {error && <p className="text-sm text-[var(--stamp-red-ink)]" style={{ marginTop: 12 }}>{error}</p>}
           <div style={{ marginTop: 22 }}>
             <BlockButton type="submit" disabled={loading} style={!email.trim() ? { opacity: 0.5 } : undefined}>
               {loading ? "Sending…" : "Send reset link"}
@@ -75,7 +75,7 @@ export default function ForgotPasswordPage() {
             type="button"
             onClick={() => router.push("/auth/signin")}
             style={{
-              background: "none", border: "none", color: "var(--stamp-red)", fontFamily: "var(--font-body)",
+              background: "none", border: "none", color: "var(--stamp-red-ink)", fontFamily: "var(--font-body)",
               fontWeight: 600, fontSize: 14, cursor: "pointer", padding: 0,
             }}
           >
@@ -89,7 +89,7 @@ export default function ForgotPasswordPage() {
               <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--ink-faint)]">
                 Dev only — emails not wired yet
               </div>
-              <Link href={`/auth/reset?token=${devToken}`} className="block text-sm font-semibold text-[var(--stamp-red)] underline mt-1">
+              <Link href={`/auth/reset?token=${devToken}`} className="block text-sm font-semibold text-[var(--stamp-red-ink)] underline mt-1">
                 Open reset link →
               </Link>
             </div>

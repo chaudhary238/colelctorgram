@@ -28,7 +28,7 @@ export default function AppError({
         textAlign: "center",
       }}
     >
-      <AlertTriangle size={40} style={{ color: "var(--stamp-red)", opacity: 0.7 }} />
+      <AlertTriangle size={40} style={{ color: "var(--stamp-red-ink)", opacity: 0.7 }} />
       <div>
         <div
           style={{

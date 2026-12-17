@@ -449,7 +449,7 @@ export default function FeedPage() {
                             "bg-[var(--paper)] font-bold shadow-[var(--shadow-2)]",
                             // v8 — the active For You tab reads red while the customise
                             // panel it toggles is open.
-                            isForYou && customOpen ? "text-[var(--stamp-red)]" : "text-[var(--ink)]"
+                            isForYou && customOpen ? "text-[var(--stamp-red-ink)]" : "text-[var(--ink)]"
                           )
                         : "bg-transparent text-[var(--slate-500)] font-medium"
                     )}

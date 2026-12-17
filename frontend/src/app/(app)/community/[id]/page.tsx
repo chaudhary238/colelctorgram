@@ -461,7 +461,7 @@ export default function CommunityDetailPage() {
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <BackButton fallback="/community" />
           <span style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 17, letterSpacing: "-0.02em", flex: 1 }}>Community</span>
-          <button onClick={share} title={shared ? "Link copied" : "Share"} style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 36, height: 36, borderRadius: 10, border: "1px solid var(--border)", color: shared ? "var(--stamp-red)" : "var(--ink)", background: "none", cursor: "pointer" }}>
+          <button onClick={share} title={shared ? "Link copied" : "Share"} style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 36, height: 36, borderRadius: 10, border: "1px solid var(--border)", color: shared ? "var(--stamp-red-ink)" : "var(--ink)", background: "none", cursor: "pointer" }}>
             <Share2 size={17} />
           </button>
         </div>
@@ -531,7 +531,7 @@ export default function CommunityDetailPage() {
           <span><b style={{ color: "var(--ink)", fontFamily: "var(--font-mono)" }}>{community.post_count.toLocaleString("en-IN")}</b> posts</span>
           {/* QA2 — new posts in the last 24h, beside members & posts. */}
           {community.recent_post_count > 0 && (
-            <span style={{ color: "var(--stamp-red)", fontWeight: 600 }}>
+            <span style={{ color: "var(--stamp-red-ink)", fontWeight: 600 }}>
               <b style={{ fontFamily: "var(--font-mono)" }}>{community.recent_post_count.toLocaleString("en-IN")}</b> new · 24h
             </span>
           )}
@@ -683,7 +683,7 @@ export default function CommunityDetailPage() {
                   return (
                     <div key={p.id} style={{ background: "var(--paper-soft)", border: `1px solid ${declined ? "var(--stamp-red)" : "var(--border)"}`, borderRadius: 14, padding: 13 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-                        <span style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "3px 9px", borderRadius: 999, fontSize: 11, fontWeight: 700, background: declined ? "var(--stamp-red-soft)" : "var(--grail-gold-soft)", color: declined ? "var(--stamp-red)" : "var(--grail-gold-deep)" }}>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "3px 9px", borderRadius: 999, fontSize: 11, fontWeight: 700, background: declined ? "var(--stamp-red-soft)" : "var(--grail-gold-soft)", color: declined ? "var(--stamp-red-ink)" : "var(--grail-gold-deep)" }}>
                           {declined ? <X size={11} /> : <Clock size={11} />}
                           {declined ? "Declined" : "Pending review"}
                         </span>
@@ -694,7 +694,7 @@ export default function CommunityDetailPage() {
                       {p.images.length > 0 && <div style={{ marginTop: 10 }}><PostImages images={p.images} /></div>}
                       {declined && (
                         <>
-                          {p.decline_reason && <div style={{ fontSize: 12, color: "var(--stamp-red)", marginTop: 8 }}>Reason: {p.decline_reason}</div>}
+                          {p.decline_reason && <div style={{ fontSize: 12, color: "var(--stamp-red-ink)", marginTop: 8 }}>Reason: {p.decline_reason}</div>}
                           <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
                             {/* QA #32 — 48h edit-and-resubmit window; the button
                                 disappears once it lapses (server 410s as backup). */}
@@ -751,7 +751,7 @@ export default function CommunityDetailPage() {
                 <button
                   type="button"
                   onClick={confirmLeave}
-                  style={{ marginTop: 20, width: "100%", textAlign: "center", background: "none", border: "none", cursor: "pointer", color: "var(--stamp-red)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13 }}
+                  style={{ marginTop: 20, width: "100%", textAlign: "center", background: "none", border: "none", cursor: "pointer", color: "var(--stamp-red-ink)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13 }}
                 >
                   Leave community
                 </button>
@@ -776,7 +776,7 @@ export default function CommunityDetailPage() {
                 <button
                   type="button"
                   onClick={confirmLeave}
-                  style={{ marginTop: 20, width: "100%", textAlign: "center", background: "none", border: "none", cursor: "pointer", color: "var(--stamp-red)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13 }}
+                  style={{ marginTop: 20, width: "100%", textAlign: "center", background: "none", border: "none", cursor: "pointer", color: "var(--stamp-red-ink)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13 }}
                 >
                   Leave community
                 </button>
@@ -805,7 +805,7 @@ export default function CommunityDetailPage() {
           }}>
             <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 17, color: "var(--ink)" }}>Edit &amp; resubmit</div>
             {resubmit.decline_reason && (
-              <div style={{ fontSize: 12.5, color: "var(--stamp-red)", marginTop: 6 }}>Declined: {resubmit.decline_reason}</div>
+              <div style={{ fontSize: 12.5, color: "var(--stamp-red-ink)", marginTop: 6 }}>Declined: {resubmit.decline_reason}</div>
             )}
             <input
               value={resubTitle}

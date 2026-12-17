@@ -41,7 +41,7 @@ const ACQ_MODES: {
 }[] = [
   { id: "inhand", label: "In Hand", desc: "You own this physically.",
     detail: "Condition grade, photos and purchase price. You can also list it for sale.",
-    color: "var(--stamp-red)", bg: "var(--stamp-red-soft)", border: "var(--stamp-red)", Icon: Check },
+    color: "var(--stamp-red-ink)", bg: "var(--stamp-red-soft)", border: "var(--stamp-red)", Icon: Check },
   { id: "preorder", label: "Pre-order", desc: "Ordered, not arrived yet.",
     detail: "Track the release window, deposit paid and expected delivery.",
     color: "var(--grail-gold-deep)", bg: "var(--grail-gold-soft)", border: "var(--grail-gold)", Icon: Clock },
@@ -113,9 +113,9 @@ function Label({ children, required, missing, hint }: {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 9, marginTop: 20 }}>
       <SectionLabel>{children}</SectionLabel>
-      {required && <span style={{ color: missing ? "var(--stamp-red)" : "var(--ink-ghost)", fontSize: 13, fontWeight: 700 }}>*</span>}
+      {required && <span style={{ color: missing ? "var(--stamp-red-ink)" : "var(--ink-ghost)", fontSize: 13, fontWeight: 700 }}>*</span>}
       {hint && !missing && <span style={{ fontSize: 11, color: "var(--ink-ghost)", marginLeft: "auto" }}>{hint}</span>}
-      {missing && <span style={{ fontSize: 11, color: "var(--stamp-red)", marginLeft: "auto", fontWeight: 600 }}>Required</span>}
+      {missing && <span style={{ fontSize: 11, color: "var(--stamp-red-ink)", marginLeft: "auto", fontWeight: 600 }}>Required</span>}
     </div>
   );
 }
@@ -496,7 +496,7 @@ function AddListingPageInner() {
         <span style={{ fontSize: 11.5, color: "var(--ink-faint)", flex: 1, lineHeight: 1.45 }}>
           From the Scorred database — details below are about your copy.
         </span>
-        <button type="button" onClick={() => setIdOpen((v) => !v)} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--stamp-red)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12, whiteSpace: "nowrap" }}>
+        <button type="button" onClick={() => setIdOpen((v) => !v)} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--stamp-red-ink)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12, whiteSpace: "nowrap" }}>
           {idOpen ? "Hide item details" : "Fix item details"}
         </button>
       </div>
@@ -866,7 +866,7 @@ function AddListingPageInner() {
 
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 14, paddingTop: 13, borderTop: "1px solid var(--grail-gold)" }}>
               <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--ink)" }}>Balance due</span>
-              <span style={{ fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 17, color: "var(--stamp-red)" }}>₹{poBalance.toLocaleString("en-IN")}</span>
+              <span style={{ fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 17, color: "var(--stamp-red-ink)" }}>₹{poBalance.toLocaleString("en-IN")}</span>
             </div>
           </div>
         )}
@@ -946,7 +946,7 @@ function AddListingPageInner() {
           </div>
         )}
 
-        {error && <div style={{ marginTop: 16, fontSize: 13, color: "var(--stamp-red)" }}>{error}</div>}
+        {error && <div style={{ marginTop: 16, fontSize: 13, color: "var(--stamp-red-ink)" }}>{error}</div>}
       </div>
 
       {/* ONE sticky footer CTA (DV8) — primary red only when listing for sale, else dark.

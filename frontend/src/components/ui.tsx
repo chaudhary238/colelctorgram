@@ -522,7 +522,7 @@ const BADGE_STYLES: Record<BadgeVariant, React.CSSProperties> = {
   outline: { background: "transparent", color: "var(--slate-700)", border: "1px solid var(--slate-300)" },
   success: { background: "var(--emerald-soft)", color: "var(--emerald)" },
   warning: { background: "var(--amber-soft)", color: "var(--amber)" },
-  destructive: { background: "var(--stamp-red-soft)", color: "var(--stamp-red)" },
+  destructive: { background: "var(--stamp-red-soft)", color: "var(--stamp-red-ink)" },
   teal: { background: "var(--verified-teal-soft)", color: "var(--verified-teal)" },
   plum: { background: "var(--plum-soft)", color: "var(--plum)" },
   sky: { background: "var(--sky-soft)", color: "var(--sky)" },
@@ -558,8 +558,8 @@ const BUTTON_VARIANTS: Record<ButtonVariant, React.CSSProperties> = {
   dark: { background: "var(--ink)", color: "var(--paper)", border: "1px solid var(--ink)" },
   teal: { background: "var(--verified-teal)", color: "var(--paper)", border: "1px solid var(--verified-teal)" },
   grail: { background: "var(--grail-gold)", color: "var(--ink)", border: "1px solid var(--grail-gold-deep)", boxShadow: "var(--shadow-stamp)" },
-  link: { background: "transparent", color: "var(--stamp-red)", border: "none", textDecoration: "underline", textUnderlineOffset: "3px" },
-  destructive: { background: "var(--stamp-red-soft)", color: "var(--stamp-red)", border: "1px solid rgba(255,36,66,0.25)" },
+  link: { background: "transparent", color: "var(--stamp-red-ink)", border: "none", textDecoration: "underline", textUnderlineOffset: "3px" },
+  destructive: { background: "var(--stamp-red-soft)", color: "var(--stamp-red-ink)", border: "1px solid rgba(255,36,66,0.25)" },
 };
 const BUTTON_SIZES: Record<ButtonSize, React.CSSProperties> = {
   sm: { height: 34, padding: "0 14px", fontSize: 13, borderRadius: 9 },

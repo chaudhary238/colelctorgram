@@ -93,7 +93,7 @@ export function ReportSheet({
                 style={{ padding: "13px 20px", background: "none", border: "none", borderBottom: "1px solid var(--border)" }}
               >
                 <span style={{ fontFamily: "var(--font-body)", fontSize: 14.5, color: "var(--ink)", fontWeight: reason === r.label ? 600 : 400 }}>{r.label}</span>
-                {reason === r.label && <Check size={16} style={{ color: "var(--stamp-red)" }} />}
+                {reason === r.label && <Check size={16} style={{ color: "var(--stamp-red-ink)" }} />}
               </button>
             ))}
             {/* v8 — the what-happened note (300 chars, mono counter, red past 260). Required. */}
@@ -106,7 +106,7 @@ export function ReportSheet({
                 placeholder="Describe the issue — what was said or done, and when."
                 style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 11, border: "1px solid var(--border-strong)", background: "var(--paper-soft)", fontFamily: "var(--font-body)", fontSize: 14, lineHeight: 1.5, color: "var(--ink)", outline: "none", resize: "none" }}
               />
-              <div style={{ display: "flex", justifyContent: "flex-end", fontFamily: "var(--font-mono)", fontSize: 11, color: note.length > 260 ? "var(--stamp-red)" : "var(--ink-ghost)", marginTop: 4 }}>{note.length}/300</div>
+              <div style={{ display: "flex", justifyContent: "flex-end", fontFamily: "var(--font-mono)", fontSize: 11, color: note.length > 260 ? "var(--stamp-red-ink)" : "var(--ink-ghost)", marginTop: 4 }}>{note.length}/300</div>
             </div>
             {/* DV8 §2#25 — submit row '14px 20px 0'; the not-yet-submittable state is
                 v8's still-styled primary at opacity 0.45 (onClick gated), NOT the Button

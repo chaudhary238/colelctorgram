@@ -241,7 +241,7 @@ export default function EventDetailPage() {
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
             <div style={{ display: "inline-flex", alignItems: "baseline", gap: 6, borderRadius: 8, background: "var(--paper)", color: "var(--ink)", padding: "4px 10px", boxShadow: "var(--shadow-2)" }}>
               <span style={{ fontFamily: "var(--font-display)", fontWeight: 800, fontSize: 15 }}>{dayPadded}</span>
-              <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--stamp-red)" }}>{month}</span>
+              <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--stamp-red-ink)" }}>{month}</span>
               <span style={{ fontSize: 11, color: "var(--ink-faint)" }}>· {weekday}</span>
             </div>
           </div>
@@ -321,7 +321,7 @@ export default function EventDetailPage() {
           {going.length === 0 && <span style={{ fontSize: 13, color: "var(--ink-faint)" }}>Be the first to RSVP.</span>}
           {/* QA2 — "+N more" opens the full going roster, same as interested. */}
           {going.length > going.slice(0, 10).length && (
-            <button onClick={() => setGuestModal("going")} style={{ alignSelf: "center", fontSize: 12.5, fontWeight: 600, color: "var(--stamp-red)", background: "none", border: "none", cursor: "pointer", padding: "5px 4px" }}>
+            <button onClick={() => setGuestModal("going")} style={{ alignSelf: "center", fontSize: 12.5, fontWeight: 600, color: "var(--stamp-red-ink)", background: "none", border: "none", cursor: "pointer", padding: "5px 4px" }}>
               +{going.length - 10} more
             </button>
           )}
@@ -336,7 +336,7 @@ export default function EventDetailPage() {
                 </div>
               ))}
             </div>
-            <span style={{ fontSize: 12, color: "var(--stamp-red)", fontWeight: 600 }}>{interested.length > 6 ? `+${interested.length - 6} · View all` : "View all"}</span>
+            <span style={{ fontSize: 12, color: "var(--stamp-red-ink)", fontWeight: 600 }}>{interested.length > 6 ? `+${interested.length - 6} · View all` : "View all"}</span>
           </button>
         )}
 

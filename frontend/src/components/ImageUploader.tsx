@@ -133,8 +133,8 @@ export function ImageUploader({ onUpload, label = "Upload image", accept = "imag
               // v8 add-photo tile — camera 20 over a 10px "Add"; both go stamp-red
               // when a required photo is still missing after a tried submit.
               <>
-                <Camera size={20} style={{ color: bad ? "var(--stamp-red)" : "var(--ink-faint)" }} />
-                <span style={{ fontSize: 10, fontWeight: 600, color: bad ? "var(--stamp-red)" : "var(--ink-ghost)" }}>{label}</span>
+                <Camera size={20} style={{ color: bad ? "var(--stamp-red-ink)" : "var(--ink-faint)" }} />
+                <span style={{ fontSize: 10, fontWeight: 600, color: bad ? "var(--stamp-red-ink)" : "var(--ink-ghost)" }}>{label}</span>
               </>
             ) : compact ? (
               // v8 EventCreate cover tile — one row, icon beside the label, no browse hint.
@@ -157,7 +157,7 @@ export function ImageUploader({ onUpload, label = "Upload image", accept = "imag
         )}
       </div>
       {error && (
-        <p style={{ fontSize: 12, color: "var(--stamp-red)", marginTop: 6 }}>{error}</p>
+        <p style={{ fontSize: 12, color: "var(--stamp-red-ink)", marginTop: 6 }}>{error}</p>
       )}
       <input
         ref={inputRef}

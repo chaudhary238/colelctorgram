@@ -89,12 +89,12 @@ export default function SignInPage() {
         </div>
 
         <div style={{ textAlign: "right", marginTop: 10 }}>
-          <Link href="/auth/forgot" style={{ fontSize: 13, color: "var(--stamp-red)", fontWeight: 600 }}>
+          <Link href="/auth/forgot" style={{ fontSize: 13, color: "var(--stamp-red-ink)", fontWeight: 600 }}>
             Forgot password?
           </Link>
         </div>
 
-        {error && <p className="text-sm text-[var(--stamp-red)]" style={{ marginTop: 10 }}>{error}</p>}
+        {error && <p className="text-sm text-[var(--stamp-red-ink)]" style={{ marginTop: 10 }}>{error}</p>}
 
         <div style={{ marginTop: 22 }}>
           <BlockButton type="submit" disabled={loading}>

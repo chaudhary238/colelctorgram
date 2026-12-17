@@ -386,7 +386,7 @@ export default function OnboardingPage() {
                         {handleStatus === "available" ? (
                           <Check size={18} strokeWidth={2.5} style={{ color: "var(--forest)" }} />
                         ) : (
-                          <X size={18} strokeWidth={2.5} style={{ color: "var(--stamp-red)" }} />
+                          <X size={18} strokeWidth={2.5} style={{ color: "var(--stamp-red-ink)" }} />
                         )}
                       </span>
                     )}

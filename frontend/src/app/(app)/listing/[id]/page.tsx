@@ -358,11 +358,11 @@ export default function ListingDetailPage() {
                 </div>
                 {manageRows.map((row) => (
                   <button key={row.label} onClick={row.onClick} style={{ width: "100%", display: "flex", alignItems: "center", gap: 13, padding: "13px 20px", textAlign: "left", background: "none", border: "none", borderTop: "1px solid var(--border)", cursor: "pointer" }}>
-                    <div style={{ width: 34, height: 34, borderRadius: 10, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: row.danger ? "var(--stamp-red-soft)" : "var(--paper-soft)", color: row.danger ? "var(--stamp-red)" : "var(--ink-mute)" }}>
+                    <div style={{ width: 34, height: 34, borderRadius: 10, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: row.danger ? "var(--stamp-red-soft)" : "var(--paper-soft)", color: row.danger ? "var(--stamp-red-ink)" : "var(--ink-mute)" }}>
                       {row.icon}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontFamily: "var(--font-body)", fontSize: 14.5, fontWeight: 600, color: row.danger ? "var(--stamp-red)" : "var(--ink)" }}>{row.label}</div>
+                      <div style={{ fontFamily: "var(--font-body)", fontSize: 14.5, fontWeight: 600, color: row.danger ? "var(--stamp-red-ink)" : "var(--ink)" }}>{row.label}</div>
                       {row.desc && <div style={{ fontSize: 11.5, color: "var(--ink-faint)", marginTop: 2 }}>{row.desc}</div>}
                     </div>
                   </button>
@@ -452,7 +452,7 @@ export default function ListingDetailPage() {
         )}
         {/* v8:183-187 — gap 10, mb 14, bold red price, nowrap on every price bit. */}
         <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
-          <span style={{ fontSize: 28, fontWeight: 700, color: "var(--stamp-red)", whiteSpace: "nowrap" }}><Money value={priceRupees} currency={cur} /></span>
+          <span style={{ fontSize: 28, fontWeight: 700, color: "var(--stamp-red-ink)", whiteSpace: "nowrap" }}><Money value={priceRupees} currency={cur} /></span>
           {pctOff > 0 && (
             <>
               <span style={{ fontSize: 15, whiteSpace: "nowrap" }}><Money value={retailRupees} currency={cur} strike /></span>
@@ -596,7 +596,7 @@ export default function ListingDetailPage() {
               </div>
             )}
             {listing.sku && (
-              <Link href={`/db/${listing.sku}`} style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 14, fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13, color: "var(--stamp-red)", textDecoration: "none" }}>
+              <Link href={`/db/${listing.sku}`} style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 14, fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13, color: "var(--stamp-red-ink)", textDecoration: "none" }}>
                 <span>View database entry</span>
                 <ChevronRight size={13} />
               </Link>
@@ -693,7 +693,7 @@ export default function ListingDetailPage() {
                 {/* DV8-13 — "reserved" retired: a listing is available | sold | closed. */}
                 {/* v8 ListingView :83 — the raw status word ("AVAILABLE"), never "LIVE" */}
                 <div style={{ fontSize: 11, color: "var(--ink-faint)", fontFamily: "var(--font-mono)", letterSpacing: "0.04em" }}>YOUR LISTING · {listing.status.toUpperCase()}</div>
-                <div style={{ fontSize: 18, color: "var(--stamp-red)" }}><Money value={priceRupees} currency={cur} /></div>
+                <div style={{ fontSize: 18, color: "var(--stamp-red-ink)" }}><Money value={priceRupees} currency={cur} /></div>
               </div>
               <button onClick={() => setManageOpen(true)} style={{ display: "flex", alignItems: "center", gap: 8, height: 48, padding: "0 18px", borderRadius: 13, background: "var(--ink)", border: "none", color: "var(--paper)", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 15, cursor: "pointer" }}>
                 <SlidersHorizontal size={17} />Manage listing
@@ -913,7 +913,7 @@ function ListingQA({ listingId, canAnswer, sellerName, sellerPhoto }: { listingI
                           <button onClick={() => submitAnswer(item.id)} disabled={!answerDraft.trim() || busy} style={{ height: 36, padding: "0 12px", borderRadius: 9, border: "none", background: answerDraft.trim() ? "var(--ink)" : "var(--bone-deep)", color: answerDraft.trim() ? "var(--paper)" : "var(--ink-faint)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12.5, cursor: answerDraft.trim() && !busy ? "pointer" : "default" }}>Send</button>
                         </div>
                       ) : (
-                        <button onClick={() => { setAnswerFor(item.id); setAnswerDraft(""); }} style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--stamp-red)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12.5 }}>
+                        <button onClick={() => { setAnswerFor(item.id); setAnswerDraft(""); }} style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--stamp-red-ink)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12.5 }}>
                           <Send size={13} />Answer this
                         </button>
                       )}
@@ -926,7 +926,7 @@ function ListingQA({ listingId, canAnswer, sellerName, sellerPhoto }: { listingI
                 </div>
               ))}
               {questions.length > 2 && (
-                <button onClick={() => setExpanded((v) => !v)} style={{ background: "none", border: "none", padding: "4px 0", cursor: "pointer", color: "var(--stamp-red)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13, textAlign: "left" }}>
+                <button onClick={() => setExpanded((v) => !v)} style={{ background: "none", border: "none", padding: "4px 0", cursor: "pointer", color: "var(--stamp-red-ink)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13, textAlign: "left" }}>
                   {expanded ? "Show less" : `View all ${questions.length} questions`}
                 </button>
               )}

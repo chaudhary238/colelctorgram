@@ -156,7 +156,7 @@ function RemoveSheet({ isPreorder, reason, setReason, onConfirm, onClose, removi
               {r.icon}
             </div>
             <span style={{ fontFamily: "var(--font-body)", fontSize: 14.5, fontWeight: reason === r.id ? 600 : 400, color: "var(--ink)" }}>{r.label}</span>
-            {reason === r.id && <Check size={16} style={{ marginLeft: "auto", color: "var(--stamp-red)", flexShrink: 0 }} />}
+            {reason === r.id && <Check size={16} style={{ marginLeft: "auto", color: "var(--stamp-red-ink)", flexShrink: 0 }} />}
           </button>
         ))}
         <div style={{ padding: "16px 20px 0" }}>
@@ -245,7 +245,7 @@ function EditPreorderSheet({ item, onClose, onSaved }: { item: ApiItem; onClose:
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
             <span style={{ fontSize: 13.5, fontWeight: 600 }}>Balance due</span>
-            <span style={{ fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 17, color: "var(--stamp-red)" }}>₹{balance.toLocaleString("en-IN")}</span>
+            <span style={{ fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 17, color: "var(--stamp-red-ink)" }}>₹{balance.toLocaleString("en-IN")}</span>
           </div>
         </div>
         <div className="border-t border-[var(--border)] px-4 py-3 shrink-0">
@@ -751,7 +751,7 @@ export default function ItemDetailPage() {
                 width: 52, height: 48, borderRadius: 12, flexShrink: 0, cursor: wishBusy ? "wait" : "pointer",
                 border: "1px solid var(--border-strong)",
                 background: wishlisted ? "var(--stamp-red-soft)" : "var(--paper)",
-                color: wishlisted ? "var(--stamp-red)" : "var(--ink-faint)",
+                color: wishlisted ? "var(--stamp-red-ink)" : "var(--ink-faint)",
                 display: "flex", alignItems: "center", justifyContent: "center", transition: "all 140ms",
               }}
             >
@@ -882,11 +882,11 @@ export default function ItemDetailPage() {
                   width: "100%", display: "flex", alignItems: "center", gap: 13, padding: "13px 20px", textAlign: "left",
                   background: "none", border: "none", borderTop: "1px solid var(--border)", cursor: statusBusy || soldBusy ? "wait" : "pointer",
                 }}>
-                  <div style={{ width: 34, height: 34, borderRadius: 10, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: row.danger ? "var(--stamp-red-soft)" : "var(--paper-soft)", color: row.danger ? "var(--stamp-red)" : "var(--ink-mute)" }}>
+                  <div style={{ width: 34, height: 34, borderRadius: 10, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: row.danger ? "var(--stamp-red-soft)" : "var(--paper-soft)", color: row.danger ? "var(--stamp-red-ink)" : "var(--ink-mute)" }}>
                     {row.icon}
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontFamily: "var(--font-body)", fontSize: 14.5, fontWeight: 600, color: row.danger ? "var(--stamp-red)" : "var(--ink)" }}>{row.label}</div>
+                    <div style={{ fontFamily: "var(--font-body)", fontSize: 14.5, fontWeight: 600, color: row.danger ? "var(--stamp-red-ink)" : "var(--ink)" }}>{row.label}</div>
                     <div style={{ fontSize: 11.5, color: "var(--ink-faint)", marginTop: 2 }}>{row.desc}</div>
                   </div>
                 </button>

@@ -85,7 +85,7 @@ export default function SetPasswordPage() {
           />
         </div>
 
-        {error && <p className="text-sm text-[var(--stamp-red)]" style={{ marginTop: 10 }}>{error}</p>}
+        {error && <p className="text-sm text-[var(--stamp-red-ink)]" style={{ marginTop: 10 }}>{error}</p>}
 
         <div style={{ marginTop: 22 }}>
           <BlockButton type="submit" disabled={loading}>
@@ -99,7 +99,7 @@ export default function SetPasswordPage() {
         <button
           type="button"
           onClick={() => { clearTokens(); window.location.assign("/auth/signin"); }}
-          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--stamp-red)", fontWeight: 600, fontSize: 13.5 }}
+          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--stamp-red-ink)", fontWeight: 600, fontSize: 13.5 }}
         >
           Log out
         </button>

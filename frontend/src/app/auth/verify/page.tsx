@@ -90,7 +90,7 @@ function VerifyForm() {
 
   return (
     <AuthShell back="/auth/signup">
-      <div className="w-14 h-14 rounded-[15px] bg-[var(--stamp-red-soft)] text-[var(--stamp-red)] flex items-center justify-center mb-[18px]">
+      <div className="w-14 h-14 rounded-[15px] bg-[var(--stamp-red-soft)] text-[var(--stamp-red-ink)] flex items-center justify-center mb-[18px]">
         <Mail size={26} />
       </div>
       <h1
@@ -123,7 +123,7 @@ function VerifyForm() {
         ))}
       </div>
 
-      {error && <p className="text-sm text-[var(--stamp-red)] mt-3">{error}</p>}
+      {error && <p className="text-sm text-[var(--stamp-red-ink)] mt-3">{error}</p>}
 
       <div style={{ marginTop: 24 }}>
         <BlockButton onClick={verify} disabled={!full || loading}>
@@ -141,7 +141,7 @@ function VerifyForm() {
         ) : (
           <button
             onClick={resend}
-            className="bg-transparent border-none text-[var(--stamp-red)] font-semibold text-[13.5px] cursor-pointer p-0"
+            className="bg-transparent border-none text-[var(--stamp-red-ink)] font-semibold text-[13.5px] cursor-pointer p-0"
           >
             Resend code
           </button>

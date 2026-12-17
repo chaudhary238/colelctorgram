@@ -575,7 +575,7 @@ function ChatMoreMenu({
                 key={item.label}
                 onClick={item.onClick}
                 className="w-full flex items-center gap-3.5 px-5 py-3.5 cursor-pointer"
-                style={{ background: "none", border: "none", color: item.danger ? "var(--stamp-red)" : "var(--ink)" }}
+                style={{ background: "none", border: "none", color: item.danger ? "var(--stamp-red-ink)" : "var(--ink)" }}
               >
                 <span style={{ width: 38, height: 38, borderRadius: 11, display: "flex", alignItems: "center", justifyContent: "center", background: item.danger ? "var(--rose-tint-bg)" : "var(--paper-soft)", color: "inherit" }}>
                   {item.icon}
@@ -612,7 +612,7 @@ function ChatMoreMenu({
                     style={{ padding: "13px 20px", background: "none", border: "none", borderBottom: "1px solid var(--border)" }}
                   >
                     <span style={{ fontFamily: "var(--font-body)", fontSize: 14.5, color: "var(--ink)", fontWeight: reason === r.label ? 600 : 400 }}>{r.label}</span>
-                    {reason === r.label && <Check size={16} style={{ color: "var(--stamp-red)" }} />}
+                    {reason === r.label && <Check size={16} style={{ color: "var(--stamp-red-ink)" }} />}
                   </button>
                 ))}
                 <div style={{ padding: "12px 20px 0" }}>
@@ -624,7 +624,7 @@ function ChatMoreMenu({
                     placeholder="Describe the issue — what was said or done, and when."
                     style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 11, border: "1px solid var(--border-strong)", background: "var(--paper-soft)", fontFamily: "var(--font-body)", fontSize: 14, lineHeight: 1.5, color: "var(--ink)", outline: "none", resize: "none" }}
                   />
-                  <div style={{ display: "flex", justifyContent: "flex-end", fontFamily: "var(--font-mono)", fontSize: 11, color: note.length > 260 ? "var(--stamp-red)" : "var(--ink-ghost)", marginTop: 4 }}>{note.length}/300</div>
+                  <div style={{ display: "flex", justifyContent: "flex-end", fontFamily: "var(--font-mono)", fontSize: 11, color: note.length > 260 ? "var(--stamp-red-ink)" : "var(--ink-ghost)", marginTop: 4 }}>{note.length}/300</div>
                 </div>
                 <div style={{ padding: "10px 20px 0" }}>
                   <Button variant="primary" style={{ width: "100%", justifyContent: "center" }} disabled={!canSubmitReport || busy} onClick={doReport}>

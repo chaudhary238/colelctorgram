@@ -404,7 +404,7 @@ function SearchPageInner() {
                 onMouseEnter={(e) => { e.currentTarget.style.transform = "translateX(3px)"; e.currentTarget.style.boxShadow = "var(--card-shadow)"; }}
                 onMouseLeave={(e) => { e.currentTarget.style.transform = ""; e.currentTarget.style.boxShadow = "var(--shadow-sm)"; }}
               >
-                <span style={{ fontFamily: "var(--font-display)", fontWeight: 800, fontSize: 18, letterSpacing: "-0.03em", color: "var(--stamp-red)", width: 26, flexShrink: 0, textAlign: "right" }}>{t.rank}</span>
+                <span style={{ fontFamily: "var(--font-display)", fontWeight: 800, fontSize: 18, letterSpacing: "-0.03em", color: "var(--stamp-red-ink)", width: 26, flexShrink: 0, textAlign: "right" }}>{t.rank}</span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 14, fontWeight: 600, color: "var(--slate-900)", lineHeight: 1.2 }}>{t.term}</div>
                   {/* DV8 §2#17 — compact counts: "18.4K posts" (v8 Overlays.jsx:456-460) */}

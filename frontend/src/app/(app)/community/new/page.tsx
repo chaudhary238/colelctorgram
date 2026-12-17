@@ -47,9 +47,9 @@ function Label({ children, required, missing, hint }: {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 9, marginTop: 20 }}>
       <SectionLabel>{children}</SectionLabel>
-      {required && <span style={{ color: missing ? "var(--stamp-red)" : "var(--ink-ghost)", fontSize: 13, fontWeight: 700 }}>*</span>}
+      {required && <span style={{ color: missing ? "var(--stamp-red-ink)" : "var(--ink-ghost)", fontSize: 13, fontWeight: 700 }}>*</span>}
       {hint && !missing && <span style={{ fontSize: 11, color: "var(--ink-ghost)", marginLeft: "auto" }}>{hint}</span>}
-      {missing && <span style={{ fontSize: 11, color: "var(--stamp-red)", marginLeft: "auto", fontWeight: 600 }}>Required</span>}
+      {missing && <span style={{ fontSize: 11, color: "var(--stamp-red-ink)", marginLeft: "auto", fontWeight: 600 }}>Required</span>}
     </div>
   );
 }
@@ -226,7 +226,7 @@ export default function CreateCommunityPage() {
         <Label required missing={tried && miss.name}>Community name</Label>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Mumbai Figure Heads" style={{ ...fieldStyle, borderColor: (tried && miss.name) || nameTaken ? "var(--stamp-red)" : "var(--border-strong)" }} />
         {nameTaken ? (
-          <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, marginTop: 7, fontSize: 12.5, color: "var(--stamp-red)" }}>
+          <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, marginTop: 7, fontSize: 12.5, color: "var(--stamp-red-ink)" }}>
             <AlertCircle size={13} />
             <span>&ldquo;{name.trim()}&rdquo; is taken.</span>
             {nameCheck?.suggestion && (
@@ -282,12 +282,12 @@ export default function CreateCommunityPage() {
         <textarea value={rules} onChange={(e) => setRules(e.target.value.slice(0, RULES_TOTAL_MAX))} rows={7}
           placeholder={"1. Be respectful — no harassment or hate speech.\n2. No spam or self-promotion without context.\n3. Trades are off-platform — always vouch after a deal.\n4. Verified photos only for listings…"}
           style={{ ...fieldStyle, height: "auto", padding: "12px 13px", lineHeight: 1.6, resize: "vertical", minHeight: 160, fontSize: 13.5, borderColor: rulesOver ? "var(--stamp-red)" : "var(--border-strong)" }} />
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 11.5, color: rulesOver ? "var(--stamp-red)" : "var(--ink-faint)", margin: "6px 2px 0", lineHeight: 1.5 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 11.5, color: rulesOver ? "var(--stamp-red-ink)" : "var(--ink-faint)", margin: "6px 2px 0", lineHeight: 1.5 }}>
           <span>One rule per line. You can edit rules and manage members after the community goes live.</span>
           <span style={{ flexShrink: 0, fontFamily: "var(--font-mono)" }}>{rules.length}/{RULES_TOTAL_MAX}</span>
         </div>
 
-        {error && <div style={{ marginTop: 16, fontSize: 13, color: "var(--stamp-red)" }}>{error}</div>}
+        {error && <div style={{ marginTop: 16, fontSize: 13, color: "var(--stamp-red-ink)" }}>{error}</div>}
 
         {/* #44 (v8 :103-106) — the event flow's CTA binds, with the check glyph. */}
         <button onClick={submit} disabled={submitting} type="button" style={{

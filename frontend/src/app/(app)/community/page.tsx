@@ -182,7 +182,7 @@ function CommunityPageInner() {
               style={{
                 display: "flex", alignItems: "center", gap: 4, flexShrink: 0, padding: 0,
                 background: "none", border: "none", cursor: "pointer",
-                color: activeFilterCount ? "var(--stamp-red)" : "var(--slate-400)",
+                color: activeFilterCount ? "var(--stamp-red-ink)" : "var(--slate-400)",
               }}
             >
               <Filter size={17} strokeWidth={2} />

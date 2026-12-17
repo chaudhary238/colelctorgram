@@ -62,8 +62,8 @@ function Req({ children, missing, tried }: { children: React.ReactNode; missing:
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 9 }}>
       <SectionLabel>{children}</SectionLabel>
-      <span style={{ color: missing && tried ? "var(--stamp-red)" : "var(--ink-ghost)", fontSize: 13, fontWeight: 700 }}>*</span>
-      {missing && tried && <span style={{ fontSize: 11, color: "var(--stamp-red)", marginLeft: "auto" }}>Required</span>}
+      <span style={{ color: missing && tried ? "var(--stamp-red-ink)" : "var(--ink-ghost)", fontSize: 13, fontWeight: 700 }}>*</span>
+      {missing && tried && <span style={{ fontSize: 11, color: "var(--stamp-red-ink)", marginLeft: "auto" }}>Required</span>}
     </div>
   );
 }
@@ -169,7 +169,7 @@ export default function AddToDatabasePage() {
           <button
             type="button"
             onClick={() => router.push(dbHref)}
-            style={{ marginTop: 14, background: "none", border: "none", cursor: "pointer", color: "var(--stamp-red)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13 }}
+            style={{ marginTop: 14, background: "none", border: "none", cursor: "pointer", color: "var(--stamp-red-ink)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13 }}
           >
             View its database page
           </button>
@@ -276,7 +276,7 @@ export default function AddToDatabasePage() {
             and worked example placeholder (v8 ExploreView.jsx:490-497). */}
         <div style={{ marginTop: 18, display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
           <SectionLabel>Description</SectionLabel>
-          <span style={{ marginLeft: "auto", fontFamily: "var(--font-mono)", fontSize: 11, color: desc.length > DESC_MAX - 60 ? "var(--stamp-red)" : "var(--ink-ghost)" }}>{desc.length}/{DESC_MAX}</span>
+          <span style={{ marginLeft: "auto", fontFamily: "var(--font-mono)", fontSize: 11, color: desc.length > DESC_MAX - 60 ? "var(--stamp-red-ink)" : "var(--ink-ghost)" }}>{desc.length}/{DESC_MAX}</span>
         </div>
         <div style={{ fontSize: 12, color: "var(--ink-faint)", marginBottom: 9, lineHeight: 1.45 }}>
           What&rsquo;s in the box, articulation, accessories, release notes — anything a collector should know.
@@ -320,7 +320,7 @@ export default function AddToDatabasePage() {
           />
         )}
 
-        {error && <div style={{ marginTop: 14, fontSize: 13, color: "var(--stamp-red)" }}>{error}</div>}
+        {error && <div style={{ marginTop: 14, fontSize: 13, color: "var(--stamp-red-ink)" }}>{error}</div>}
 
         {/* DV8 — Info glyph, not Camera (the note is about review, not photos). */}
         <div style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 16, fontSize: 11.5, color: "var(--ink-faint)", lineHeight: 1.45 }}>

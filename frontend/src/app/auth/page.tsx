@@ -38,7 +38,7 @@ export default function SplashPage() {
         {/* v8 two-line lockup: red uppercase eyebrow over the grey tagline */}
         <p
           className="scr-fu-2"
-          style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--stamp-red)", margin: "0 0 2px", textAlign: "center" }}
+          style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--stamp-red-ink)", margin: "0 0 2px", textAlign: "center" }}
         >
           For the collectors, by the collectors
         </p>

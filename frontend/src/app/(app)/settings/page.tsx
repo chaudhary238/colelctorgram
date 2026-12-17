@@ -48,12 +48,12 @@ function Row({ icon, label, sub, trailing, onClick, danger }: {
         /* v8 ProfileSettings.jsx:44-45 — row glyphs read ink-soft at stroke 1.8
            (danger rows stay stamp-red); the stroke is applied here, Row-level,
            exactly as v8's `<Ico … stroke={1.8}/>` does. */
-        <div style={{ width: 34, height: 34, borderRadius: 9, background: danger ? "var(--stamp-red-wash, #FEE2E2)" : "var(--paper-soft)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, color: danger ? "var(--stamp-red)" : "var(--ink-soft)" }}>
+        <div style={{ width: 34, height: 34, borderRadius: 9, background: danger ? "var(--stamp-red-wash, #FEE2E2)" : "var(--paper-soft)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, color: danger ? "var(--stamp-red-ink)" : "var(--ink-soft)" }}>
           {isValidElement(icon) ? cloneElement(icon as React.ReactElement<{ strokeWidth?: number }>, { strokeWidth: 1.8 }) : icon}
         </div>
       )}
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 14.5, fontWeight: 500, color: danger ? "var(--stamp-red)" : "var(--ink)", lineHeight: 1.2 }}>{label}</div>
+        <div style={{ fontSize: 14.5, fontWeight: 500, color: danger ? "var(--stamp-red-ink)" : "var(--ink)", lineHeight: 1.2 }}>{label}</div>
         {sub && <div style={{ fontSize: 12, color: "var(--ink-faint)", marginTop: 2, lineHeight: 1.3 }}>{sub}</div>}
       </div>
       {trailing}
@@ -256,7 +256,7 @@ export default function SettingsPage() {
           </div>
           <input type={showPw ? "text" : "password"} value={newPw} onChange={(e) => setNewPw(e.target.value)} placeholder="New password (min. 8 chars)" style={inputStyle} />
           <input type={showPw ? "text" : "password"} value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} placeholder="Confirm new password" style={inputStyle} />
-          {pwError && <p style={{ fontSize: 12.5, color: "var(--stamp-red)", margin: 0 }}>{pwError}</p>}
+          {pwError && <p style={{ fontSize: 12.5, color: "var(--stamp-red-ink)", margin: 0 }}>{pwError}</p>}
           {pwMsg && <p style={{ fontSize: 12.5, color: "var(--forest)", margin: 0 }}>{pwMsg}</p>}
           <button
             onClick={changePassword}
@@ -388,7 +388,7 @@ function AppealSheet({ onClose, onSent }: { onClose: () => void; onSent: () => v
         </div>
         <input value={about} onChange={(e) => setAbout(e.target.value)} placeholder={kind === "appeal" ? "What decision? e.g. My event was rejected" : "What is it about?"} style={field} maxLength={200} />
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={5} placeholder="Tell us what happened" style={{ ...field, resize: "vertical" }} maxLength={3000} />
-        {error && <div style={{ fontSize: 13, color: "var(--stamp-red)" }}>{error}</div>}
+        {error && <div style={{ fontSize: 13, color: "var(--stamp-red-ink)" }}>{error}</div>}
         <div style={{ display: "flex", gap: 8 }}>
           <button type="button" onClick={onClose} style={{ flex: 1, height: 44, borderRadius: 12, border: "1px solid var(--border-strong)", background: "var(--paper)", fontWeight: 600, cursor: "pointer" }}>Cancel</button>
           <button type="button" onClick={send} disabled={busy} style={{ flex: 2, height: 44, borderRadius: 12, border: "none", background: "var(--ink)", color: "var(--paper)", fontWeight: 700, cursor: busy ? "wait" : "pointer" }}>{busy ? "Sending…" : "Send"}</button>

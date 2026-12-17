@@ -154,7 +154,7 @@ export function VouchGiveSheet({
         />
 
         {err && (
-          <p style={{ fontSize: 12.5, color: "var(--stamp-red)", marginTop: 14, textAlign: "center" }}>{err}</p>
+          <p style={{ fontSize: 12.5, color: "var(--stamp-red-ink)", marginTop: 14, textAlign: "center" }}>{err}</p>
         )}
         <Button variant="teal" style={{ width: "100%", justifyContent: "center", marginTop: err ? 8 : 18 }} disabled={!rel || busy} onClick={send}>
           {busy ? "Submitting…" : editing ? "Update vouch" : `Vouch for ${first}`}
@@ -169,7 +169,7 @@ export function VouchGiveSheet({
             onClick={() => setConfirmRemove(true)}
             disabled={busy}
             className="w-full flex items-center justify-center gap-1.5 mt-2.5 py-2 rounded-full text-sm font-semibold border transition-colors"
-            style={{ color: "var(--stamp-red)", borderColor: "var(--stamp-red)", background: "transparent" }}
+            style={{ color: "var(--stamp-red-ink)", borderColor: "var(--stamp-red)", background: "transparent" }}
           >
             <X size={16} /> Remove vouch
           </button>

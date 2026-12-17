@@ -268,7 +268,7 @@ export function EditProfileSheet({ user, onClose, onSaved, initialStage }: EditP
               )}
             </div>
             {avatarError && (
-              <p style={{ fontSize: 12.5, color: "var(--stamp-red)", marginTop: 10 }}>{avatarError}</p>
+              <p style={{ fontSize: 12.5, color: "var(--stamp-red-ink)", marginTop: 10 }}>{avatarError}</p>
             )}
 
             {/* colour avatar fallback — v8 :201-215, persisted as users.avatar_tone. */}
@@ -322,7 +322,7 @@ export function EditProfileSheet({ user, onClose, onSaved, initialStage }: EditP
           <div style={{ textAlign: "center", marginTop: -14, marginBottom: 20 }}>
             <button
               onClick={() => setStage("avatar")}
-              style={{ background: "none", border: "none", color: "var(--stamp-red)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13.5, cursor: "pointer", padding: 4 }}
+              style={{ background: "none", border: "none", color: "var(--stamp-red-ink)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13.5, cursor: "pointer", padding: 4 }}
             >
               Change profile photo
             </button>
@@ -360,7 +360,7 @@ export function EditProfileSheet({ user, onClose, onSaved, initialStage }: EditP
                   <span style={{ position: "absolute", right: 14, top: "50%", transform: "translateY(-50%)", display: "flex" }}>
                     {handleStatus === "available"
                       ? <Check size={18} strokeWidth={2.5} style={{ color: "var(--forest)" }} />
-                      : <X size={18} strokeWidth={2.5} style={{ color: "var(--stamp-red)" }} />}
+                      : <X size={18} strokeWidth={2.5} style={{ color: "var(--stamp-red-ink)" }} />}
                   </span>
                 )}
               </div>
@@ -428,7 +428,7 @@ export function EditProfileSheet({ user, onClose, onSaved, initialStage }: EditP
               <span>A clear face or collection photo helps other collectors trust you when trading.</span>
             </div>
 
-            {error && <p style={{ fontSize: 12.5, color: "var(--stamp-red)", margin: 0 }}>{error}</p>}
+            {error && <p style={{ fontSize: 12.5, color: "var(--stamp-red-ink)", margin: 0 }}>{error}</p>}
           </div>
         </div>
         )}

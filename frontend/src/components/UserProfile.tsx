@@ -811,7 +811,7 @@ function CollectionTab({ items, portfolio, isOwn, viewPrivacy }: { items: Collec
               href="/db"
               style={{
                 height: 36, display: "flex", alignItems: "center", gap: 6, padding: "0 12px", borderRadius: 10,
-                border: "1px solid var(--stamp-red)", background: "var(--stamp-red-soft)", color: "var(--stamp-red)",
+                border: "1px solid var(--stamp-red)", background: "var(--stamp-red-soft)", color: "var(--stamp-red-ink)",
                 fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12.5, whiteSpace: "nowrap", textDecoration: "none",
               }}
             >
@@ -1202,7 +1202,7 @@ function PortfolioChart({ items, inHand, preorder, showValues = true, portfolioV
       </div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 12, borderTop: "1px solid var(--border)" }}>
         <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink-soft)" }}>{showValues ? "Portfolio value" : "Value not shared"}</span>
-        <span style={{ fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 15, color: showValues ? "var(--stamp-red)" : "var(--ink-faint)" }}>
+        <span style={{ fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 15, color: showValues ? "var(--stamp-red-ink)" : "var(--ink-faint)" }}>
           {showValues ? <Money value={paiseToRupees(portfolioValue ?? valueTotal)} /> : "—"}
         </span>
       </div>
@@ -1324,7 +1324,7 @@ function PortfolioCalendar({ items }: { items: CollectionItem[] }) {
                     <div style={{ fontSize: 11.5, color: "var(--grail-gold-deep)", fontFamily: "var(--font-mono)", marginTop: 2 }}>{w.eta}</div>
                     {balancePaise != null && (
                       <div style={{ fontSize: 11.5, color: "var(--ink-soft)", marginTop: 3 }}>
-                        Balance due <b style={{ fontFamily: "var(--font-mono)", color: "var(--stamp-red)" }}>₹{paiseToRupees(balancePaise).toLocaleString("en-IN")}</b>
+                        Balance due <b style={{ fontFamily: "var(--font-mono)", color: "var(--stamp-red-ink)" }}>₹{paiseToRupees(balancePaise).toLocaleString("en-IN")}</b>
                       </div>
                     )}
                   </div>

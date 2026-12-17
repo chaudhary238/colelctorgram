@@ -584,7 +584,7 @@ function ComposePage() {
             placeholder="Add a custom tag"
             style={{ flex: 1, minWidth: 0, border: "none", background: "transparent", outline: "none", fontFamily: "var(--font-body)", fontSize: 13, color: "var(--ink)" }}
           />
-          {tagInput.trim() && <button onClick={() => addTag()} style={{ background: "none", border: "none", color: "var(--stamp-red)", fontWeight: 600, fontSize: 12.5, cursor: "pointer", padding: 0 }}>Add</button>}
+          {tagInput.trim() && <button onClick={() => addTag()} style={{ background: "none", border: "none", color: "var(--stamp-red-ink)", fontWeight: 600, fontSize: 12.5, cursor: "pointer", padding: 0 }}>Add</button>}
         </div>
         {/* hashtag suggestions (founder request beyond v8) — /feed/tags + /search/trending */}
         {tagSuggestions.length > 0 && (
@@ -630,7 +630,7 @@ function ComposePage() {
             <Tag size={14} />{refItem ? "Item ✓" : type === "review" ? "Tag item *" : "Tag item"}
           </button>
           <div style={{ flex: 1 }} />
-          <span style={{ fontSize: 11, fontFamily: "var(--font-mono)", color: body.length > BODY_MAX - 60 ? "var(--stamp-red)" : "var(--ink-ghost)" }}>
+          <span style={{ fontSize: 11, fontFamily: "var(--font-mono)", color: body.length > BODY_MAX - 60 ? "var(--stamp-red-ink)" : "var(--ink-ghost)" }}>
             {body.length}/{BODY_MAX}
           </span>
         </div>
@@ -780,7 +780,7 @@ function ComposePage() {
               ))}
             </div>
             {choices.length < 5 && (
-              <button onClick={() => setChoices((cs) => [...cs, ""])} style={{ marginTop: 9, display: "flex", alignItems: "center", gap: 7, background: "none", border: "none", color: "var(--stamp-red)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13.5, cursor: "pointer", padding: 0, whiteSpace: "nowrap" }}>
+              <button onClick={() => setChoices((cs) => [...cs, ""])} style={{ marginTop: 9, display: "flex", alignItems: "center", gap: 7, background: "none", border: "none", color: "var(--stamp-red-ink)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13.5, cursor: "pointer", padding: 0, whiteSpace: "nowrap" }}>
                 <PlusCircle size={17} />Add choice
               </button>
             )}
@@ -807,7 +807,7 @@ function ComposePage() {
           </div>
         )}
         {type !== "poll" && uploadError && (
-          <div style={{ fontSize: 12, color: "var(--stamp-red)", marginTop: 8 }}>{uploadError}</div>
+          <div style={{ fontSize: 12, color: "var(--stamp-red-ink)", marginTop: 8 }}>{uploadError}</div>
         )}
 
         {/* category — LAST and OPTIONAL (v8), shared chips with singular labels.

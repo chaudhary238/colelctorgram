@@ -350,7 +350,7 @@ export function OwnershipCard({
                     padding: 0, border: "none", background: "none", cursor: "pointer", fontFamily: "var(--font-body)",
                     fontWeight: 700, fontSize: 12.5, color: "var(--grail-gold-deep)" }}>Add →</button>
                 ) : (
-                  <span style={{ fontFamily: "var(--font-mono)", fontWeight: r.accent ? 700 : 600, color: r.accent ? "var(--stamp-red)" : "var(--ink)", minWidth: 0, textAlign: "right", overflowWrap: "anywhere" }}>{r.value}</span>
+                  <span style={{ fontFamily: "var(--font-mono)", fontWeight: r.accent ? 700 : 600, color: r.accent ? "var(--stamp-red-ink)" : "var(--ink)", minWidth: 0, textAlign: "right", overflowWrap: "anywhere" }}>{r.value}</span>
                 )}
               </div>
             );
@@ -789,7 +789,7 @@ export function CatalogueComments({ sku }: { sku: string }) {
                         <Pencil size={14} />Edit
                       </button>
                       {/* QA #27 — deleting a comment confirms first. */}
-                      <button type="button" onClick={() => { setConfirmDelete(c.id); setMenuId(null); }} style={{ width: "100%", display: "flex", alignItems: "center", gap: 8, padding: "10px 14px", background: "none", border: "none", cursor: "pointer", fontFamily: "var(--font-body)", fontSize: 13.5, color: "var(--stamp-red)", textAlign: "left" }}>
+                      <button type="button" onClick={() => { setConfirmDelete(c.id); setMenuId(null); }} style={{ width: "100%", display: "flex", alignItems: "center", gap: 8, padding: "10px 14px", background: "none", border: "none", cursor: "pointer", fontFamily: "var(--font-body)", fontSize: 13.5, color: "var(--stamp-red-ink)", textAlign: "left" }}>
                         <Trash2 size={14} />Delete
                       </button>
                     </div>
@@ -822,7 +822,7 @@ export function CatalogueComments({ sku }: { sku: string }) {
             )}
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 16, padding: "5px 12px 0", fontSize: 12 }}>
-            <button type="button" onClick={() => like(c)} style={{ display: "flex", alignItems: "center", gap: 5, background: "none", border: "none", padding: 0, cursor: "pointer", color: c.is_liked ? "var(--stamp-red)" : "var(--ink-faint)", fontWeight: 600 }}>
+            <button type="button" onClick={() => like(c)} style={{ display: "flex", alignItems: "center", gap: 5, background: "none", border: "none", padding: 0, cursor: "pointer", color: c.is_liked ? "var(--stamp-red-ink)" : "var(--ink-faint)", fontWeight: 600 }}>
               <Heart size={14} fill={c.is_liked ? "var(--stamp-red)" : "none"} />{(c.likes_count ?? 0) > 0 ? c.likes_count : "Like"}
             </button>
             {/* Optimistic rows have no server id to answer yet. */}
