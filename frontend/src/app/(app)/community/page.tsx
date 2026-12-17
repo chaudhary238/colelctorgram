@@ -1,5 +1,6 @@
 "use client";
 
+import { HomeTabs } from "@/components/HomeTabs";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Search, PlusCircle, Users, Compass, X, Filter } from "lucide-react";
@@ -154,6 +155,8 @@ function CommunityPageInner() {
           responsive: 56px below lg (pin under the app bar), 0 on desktop
           (a fixed 56 left a gap cards scrolled through — the "overlap"). */}
       <div className="top-[56px] lg:top-0" style={{ position: "sticky", zIndex: 4, background: "var(--paper)", borderBottom: "1px solid var(--slate-200)", padding: "12px 16px 10px" }}>
+        {/* v9: the community hub is Home's second tab (For You · Communities). */}
+        <HomeTabs className="mb-3" />
         <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 10 }}>
           {/* v8 CommunityView.jsx:45-61 — a REAL search input (local filter),
               not a link to the global search page. */}

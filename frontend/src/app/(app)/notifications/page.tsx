@@ -2,15 +2,9 @@
 
 // Activity — design feedback round 1 (DF-13), v3 restyle (M19 DF-32), v7 merge (DV7-05).
 //
-// DV7-05: Messages moved back IN. The header now has one bell for one combined inbox,
-// and this screen splits it with two segments — Activity (the notification feed, 5
-// category cards: Likes · Follows · Replies · Vouch · Other) and Messages (the thread
-// list that /inbox renders). Both lists stay MOUNTED and toggle with `display`, so
-// switching segments preserves scroll position and the read state each list arrived with.
-//
-// The second segment is labelled **Messages**, not "DMs" (Change Spec §2) — that is the
-// word the rest of the app uses for the same thing, and one feature must not be named
-// two ways. The internal `seg` value stays "dms"; only the user-facing label is the term.
+// v9 [3] (founder 2026-12-17): Messages LEFT this screen — they have their own header
+// icon (with the unread DM count) that opens /inbox. This is Activity only. The old
+// `?seg=messages` deep link (My Space's former Messages button) now forwards to /inbox.
 //
 // v3 SQUARE icon-only tiles fill with the category colour when active; tapping one
 // filters the activity list below. Rows show the ACTOR avatar + @handle when the
@@ -19,24 +13,13 @@
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { MessageCircle, Shield, User, Heart, LayoutGrid, X } from "lucide-react";
-import { Avatar, CategoryChip } from "@/components/ui";
+import { Avatar } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useRealtime } from "@/lib/realtime";
 import { timeAgo } from "@/lib/utils";
 
-// Thread shape from GET /threads — same rows /inbox renders (DV7-05).
-interface Thread {
-  id: string;
-  other_user: { id: string; handle: string | null; name: string | null; avatar_url: string | null } | null;
-  // `sku` (v8 Chat.jsx:24-25): catalogue vs non-catalogue drives the "re:" line's
-  // font. GET /threads doesn't serialize it yet (backend-owned); optional until then.
-  listing: { id: string; title: string; price: number; status: string; sku?: string | null } | null;
-  last_message: string | null;
-  last_message_at: string;
-  unread: number;
-}
 
 interface ApiNotification {
   id: string;
@@ -90,19 +73,16 @@ function refHref(refType: string | null, refId: string | null): string {
 }
 
 function ActivityScreen() {
-  // `?seg=messages` opens straight on the Messages segment — how My Space's Messages
-  // button arrives here (design_v7 App.jsx now threads `overlay.seg` into the
-  // notifications overlay for exactly this). Read once as the initial state: the
-  // segment is user-controlled from then on, and re-syncing it to the URL would fight
-  // the taps. The param uses the USER-FACING word; `seg` stays "dms" internally.
   const params = useSearchParams();
+  const router = useRouter();
   const [notifications, setNotifications] = useState<ApiNotification[]>([]);
   const [selected, setSelected] = useState<CategoryId | null>(null);
   const [loading, setLoading] = useState(true);
-  const [seg, setSeg] = useState<"activity" | "dms">(
-    params.get("seg") === "messages" ? "dms" : "activity"
-  );
-  const [threads, setThreads] = useState<Thread[] | null>(null);
+
+  // Old deep link from the pre-v9 Messages segment → the Messages screen.
+  useEffect(() => {
+    if (params.get("seg") === "messages") router.replace("/inbox");
+  }, [params, router]);
 
   // v3: load the feed, then mark everything read on OPEN so the bell badge
   // clears. We keep each row's fetched is_read for THIS view so the unread
@@ -115,27 +95,15 @@ function ActivityScreen() {
     api.patch("/notifications/read-all").catch(console.error);
   }, []);
 
-  // Messages load alongside, not on segment switch: the count has to be right in the
-  // segment label before you ever tap it. Threads keep their own unread — reading a
-  // message happens in the thread, so nothing is marked read here (DV7-05).
-  useEffect(() => {
-    api.get<Thread[]>("/threads").then((t) => setThreads(t ?? [])).catch(() => setThreads([]));
-  }, []);
-
-  // Realtime: arrivals while the page is open refresh their segment. New rows
+  // Realtime: arrivals while the page is open refresh the list. New rows
   // land with is_read=false (read-all only runs on open), so the unread dots
   // and counts light up for exactly what came in since you arrived.
   useRealtime((e) => {
     if (e.event === "notification.push" || e.event === "reconnect") {
       api.get<ApiNotification[]>("/notifications?limit=50").then((n) => setNotifications(n ?? [])).catch(() => {});
     }
-    if (e.event === "message.new" || e.event === "reconnect") {
-      api.get<Thread[]>("/threads").then((t) => setThreads(t ?? [])).catch(() => {});
-    }
   });
 
-  const dmUnread = (threads ?? []).reduce((s, t) => s + (t.unread || 0), 0);
-  const activityUnread = notifications.filter((n) => !n.is_read).length;
 
   const unreadByCategory = useMemo(() => {
     const counts: Record<CategoryId, number> = { likes: 0, follows: 0, replies: 0, vouch: 0, other: 0 };
@@ -153,77 +121,10 @@ function ActivityScreen() {
   return (
     <div className="w-full max-w-[680px] flex flex-col">
       <div className="sticky top-0 z-10 bg-[var(--paper)] border-b border-[var(--slate-200)]" style={{ padding: "12px 20px" }}>
-        {/* v7 retitles the screen to match the segment you're on, so arriving from the
-            Messages button doesn't land you on a screen headed "Activity". */}
         <h1 style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 20, letterSpacing: "-0.025em", margin: 0 }}>
-          {seg === "dms" ? "Messages" : "Activity"}
+          Activity
         </h1>
       </div>
-
-      {/* DV7-05 segments — each label carries its own unread count */}
-      <div style={{ display: "flex", gap: 7, padding: "12px 20px 0" }}>
-        <CategoryChip active={seg === "activity"} onClick={() => setSeg("activity")}>
-          Activity{activityUnread ? ` ${activityUnread}` : ""}
-        </CategoryChip>
-        <CategoryChip active={seg === "dms"} onClick={() => setSeg("dms")}>
-          Messages{dmUnread ? ` ${dmUnread}` : ""}
-        </CategoryChip>
-      </div>
-
-      {/* ── Messages ── kept mounted so switching back restores scroll (DV7-05) */}
-      <div style={{ display: seg === "dms" ? "block" : "none", padding: "10px 0 24px" }}>
-        {threads === null
-          ? Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} style={{ display: "flex", gap: 12, padding: "13px 20px", borderBottom: "1px solid var(--border)" }}>
-                <div style={{ width: 42, height: 42, borderRadius: "50%", background: "var(--bone)", flexShrink: 0 }} />
-                <div style={{ flex: 1 }}>
-                  <div style={{ width: "50%", height: 12, borderRadius: 6, background: "var(--bone)", marginBottom: 8 }} />
-                  <div style={{ width: "80%", height: 10, borderRadius: 6, background: "var(--bone)" }} />
-                </div>
-              </div>
-            ))
-          : threads.length === 0
-            ? <div style={{ padding: "40px 20px", textAlign: "center", color: "var(--ink-faint)", fontSize: 14 }}>
-                No messages yet. Find something you like on the market and message the seller.
-              </div>
-            : threads.map((t) => (
-                <Link
-                  key={t.id}
-                  href={`/chat/${t.id}`}
-                  style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", textDecoration: "none", borderBottom: "1px solid var(--border)", padding: "13px 20px" }}
-                >
-                  {/* v8 — 48px avatar and the 20px unread pill at the far right, matching /inbox. */}
-                  <Avatar name={t.other_user?.name ?? "?"} photo={t.other_user?.avatar_url} size={48} />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
-                      <span style={{ fontSize: 14, fontWeight: 600, color: "var(--ink)", flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        {t.other_user?.name ?? "Unknown"}
-                      </span>
-                      <span style={{ fontSize: 11, color: "var(--ink-faint)", flexShrink: 0 }}>{timeAgo(t.last_message_at)}</span>
-                    </div>
-                    {/* v8 (Chat.jsx:24-25) — catalogue rows body font; non-catalogue
-                        (sku === null) rows mono. Strict null check keeps rows body-font
-                        while GET /threads still omits `sku` (DV8 §10#3). */}
-                    {t.listing && (
-                      <div style={{ fontSize: 11, color: "var(--ink-faint)", margin: "2px 0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", ...(t.listing.sku === null ? { fontFamily: "var(--font-mono)" } : null) }}>
-                        re: {t.listing.title}
-                      </div>
-                    )}
-                    <div style={{ fontSize: 13, marginTop: 2, color: t.unread > 0 ? "var(--ink)" : "var(--ink-faint)", fontWeight: t.unread > 0 ? 500 : 400, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {t.last_message ?? "No messages yet"}
-                    </div>
-                  </div>
-                  {t.unread > 0 && (
-                    <span style={{ minWidth: 20, height: 20, padding: "0 6px", borderRadius: 999, background: "var(--stamp-red)", color: "var(--paper)", fontFamily: "var(--font-mono)", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                      {t.unread}
-                    </span>
-                  )}
-                </Link>
-              ))}
-      </div>
-
-      {/* ── Activity ── */}
-      <div style={{ display: seg === "activity" ? "block" : "none" }}>
 
       {/* category cards (DF-13) — v3 square icon-only tiles (DF-32) */}
       <div className="grid grid-cols-5 gap-2.5" style={{ padding: "14px 20px 12px" }}>
@@ -335,7 +236,6 @@ function ActivityScreen() {
                   </Link>
                 );
               })}
-      </div>
       </div>
     </div>
   );

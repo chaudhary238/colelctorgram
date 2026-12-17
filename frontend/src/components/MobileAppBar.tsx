@@ -2,64 +2,48 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Search, Bell, Calendar, Plus } from "lucide-react";
+import { Search, Bell, MessageCircle, Plus } from "lucide-react";
 import { ScorredWordmark } from "@/components/ui";
 import { useUnread } from "@/components/useUnread";
 import { hideAppBar } from "@/lib/mobileChrome";
 
 /**
- * Mobile top chrome (design_v7 Chrome.jsx AppBar — R-03 / DV7-04).
+ * Mobile top chrome — design_v9 Chrome.jsx AppBar.
  *
- * Order: [create·red] [search] — wordmark/title — [events] [activity•]
+ * Order: [create·red] [search] — wordmark/title — [messages•N] [activity•N]
  *
- *  - **Create is the only coloured control** — a filled stamp-red square, not a grey icon.
- *    Its glyph is a PLUS, not a pencil: everything else that creates something in this app
- *    (Add item, Add choice, Add a copy) is a plus, and Create is the same "add" verb.
- *    EVERY tab root gets one now, each with its own target (v8 Sep-20 drop — reverses
- *    v7's Home-only rule: Market/Community/Database/ProfileView all pass an identical
- *    40×40 radius-12 red plus through `leading`). `leading` is a prop in the prototype
- *    because its AppBar is per-screen; this one is global chrome, so the per-tab target
- *    lives in CREATE_ACTIONS keyed by route:
- *      /feed      → compose a post
- *      /market    → /add/catalogue        (v8 'add-listing' — the add/list-for-sale form)
- *      /db        → /db?add=1             (v8 'add-to-db'; the db page opens its
- *                                          ContributeGuidelines gate on the flag — the
- *                                          rules must land before the contribute form)
- *      /community → /community/new        (v8 'create-community')
- *      /profile   → /db                   (v8 'add-item' = AddToCollection's search-the-
- *                                          catalogue-first screen; DV7-01 mapped that
- *                                          entry to the Database tab)
- *  - **Centre is wordmark OR title** — the wordmark is Home's identity; the other four tab
- *    roots name themselves. (v7 said "Screen title → Explore"; the founder reverted both the
- *    tab name AND its global search on 2026-08-01. Search across posts/people/communities/
- *    events lives behind THIS bar's search icon at `/search`; `/db` searches items only.)
- *  - **Messages merged into Activity.** One bell opening one screen, which splits into
- *    Activity / Messages segments. Its BADGE counts notifications only — design_v7's
- *    2026-08-09 batch changed `Chrome.jsx` from `badge={unread + msgUnread}` to
- *    `badge={unread}` in the same pass that gave My Space its own Messages button with
- *    the DM count on it. Unread DMs are surfaced there now, not here. `/inbox` stays
- *    routable for deep links (chat back button, "message seller" fallbacks).
+ *  - **Create is the only coloured control** — a filled stamp-red plus. EVERY tab root
+ *    carries one, each with its own verb (CREATE_ACTIONS). v9 [12] adds Events → List an
+ *    event (the separate "List an event" button beside the Events search is gone).
+ *  - **Centre is wordmark OR title.** Home (/feed and its Communities tab, /community)
+ *    shows the wordmark; Market / Database / Events / My Space name themselves.
+ *    v9 [6]: below 360px the title drops 24→20 and the wordmark 22→18 so neither truncates.
+ *  - **Messages has its own icon** (v9 [3], founder 2026-12-17 — replaces the 11-01
+ *    dot-on-the-bell rule and My Space's Messages button). Its badge is the unread DM
+ *    count; it opens /inbox. The bell is Activity only, its badge = unread notifications.
+ *  - The calendar icon is gone: Events is a bottom-bar tab again.
  *
- * Shown only below `lg`; desktop keeps the 245px Sidebar (DELIBERATE WEB DEVIATION,
- * WEB_UI_GUIDELINES §2 — the AppBar is mobile-only chrome). Sticky, --paper, with a
- * safe-area-inset-top pad for notch/standalone (R-04).
+ * Shown only below `lg`; desktop keeps the 245px Sidebar (WEB_UI_GUIDELINES §2). Sticky,
+ * --paper, with a safe-area-inset-top pad for notch/standalone (R-04).
  */
 
-// The four tab roots that name themselves. /feed shows the wordmark instead.
+// The tab roots that name themselves. Home (/feed, /community) shows the wordmark instead.
 const TAB_TITLES: Record<string, string> = {
   "/market": "Market",
   "/db": "Database",
-  "/community": "Community",
+  "/events": "Events",
   "/profile": "My Space",
 };
 
-// v8 Sep-20 — the leading red plus is per-tab now, not Home-only. Same button,
-// different verb per surface (see the header comment for the v8 route mapping).
+// The leading red plus — same button, a different verb per tab root. Home's
+// Communities tab keeps Home's verb (v9 FeedView: one AppBar for both tabs; the hub has
+// its own in-row Create).
 const CREATE_ACTIONS: Record<string, { href: string; label: string }> = {
   "/feed": { href: "/compose?type=post", label: "Create post" },
+  "/community": { href: "/compose?type=post", label: "Create post" },
   "/market": { href: "/add/catalogue", label: "Create listing" },
   "/db": { href: "/db?add=1", label: "Add item" },
-  "/community": { href: "/community/new", label: "Create community" },
+  "/events": { href: "/events/new", label: "List an event" },
   "/profile": { href: "/db", label: "Add item" },
 };
 
@@ -68,20 +52,18 @@ function IconBtn({
   label,
   icon: Icon,
   badge,
-  dot,
 }: {
   href: string;
   label: string;
   icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
   badge?: number;
-  dot?: boolean;
 }) {
   // v8 IconButton.jsx — 40px square, radius 13, 1px --border outline, red
   // focus-visible ring; badge sits at -3/-3 with a 1.5px paper ring.
   return (
     <Link
       href={href}
-      aria-label={label}
+      aria-label={badge ? `${label}, ${badge} unread` : label}
       className="relative flex items-center justify-center w-10 h-10 text-[var(--ink)] active:bg-[var(--bone)] outline-none focus-visible:shadow-[0_0_0_3px_rgba(255,36,66,0.30)]"
       style={{ borderRadius: 13, border: "1px solid var(--border)" }}
     >
@@ -93,12 +75,6 @@ function IconBtn({
         >
           {badge}
         </span>
-      ) : dot ? (
-        <span
-          aria-label="Unread messages"
-          className="absolute w-[10px] h-[10px] rounded-full bg-[var(--stamp-red)] border-[1.5px] border-[var(--paper)]"
-          style={{ top: -2, right: -2 }}
-        />
       ) : null}
     </Link>
   );
@@ -111,17 +87,13 @@ export function MobileAppBar() {
   const title = TAB_TITLES[pathname];
   const isHome = !title;
   const create = CREATE_ACTIONS[pathname];
-  // The number counts notifications only — DMs are counted on My Space (v7, 2026-08-09).
-  // Unread DMs show as a plain dot instead (founder 2026-11-01). Hidden at zero.
-  const activityBadge = unread.notifs;
-  const activityDot = unread.msgs > 0;
 
   return (
     <header
       className="lg:hidden sticky top-0 z-20 bg-[var(--paper)] border-b border-[var(--border)]"
       style={{ paddingTop: "env(safe-area-inset-top)", boxShadow: "var(--shadow-sm)" }}
     >
-      <div className="flex items-center gap-1.5 px-3" style={{ minHeight: 52 }}>
+      <div className="flex items-center gap-1.5 max-[359px]:gap-1 px-3 max-[359px]:px-2" style={{ minHeight: 52 }}>
         {/* Create + Search — top left. Every tab root carries its own create verb (v8 Sep-20). */}
         {create && (
           <Link
@@ -140,22 +112,22 @@ export function MobileAppBar() {
           {/* v8 Chrome.jsx AppBar — wordmark 22, title 24/800 */}
           {isHome ? (
             <Link href="/feed" className="flex items-center min-w-0" aria-label="Home">
-              <ScorredWordmark fontSize={22} />
+              <span className="max-[359px]:hidden"><ScorredWordmark fontSize={22} /></span>
+              <span className="hidden max-[359px]:block"><ScorredWordmark fontSize={18} /></span>
             </Link>
           ) : (
             <h1
-              className="truncate"
-              style={{ fontFamily: "var(--font-display)", fontWeight: 800, fontSize: 24, letterSpacing: "-0.03em", color: "var(--ink)", margin: 0 }}
+              className="truncate text-[24px] max-[359px]:text-[20px]"
+              style={{ fontFamily: "var(--font-display)", fontWeight: 800, letterSpacing: "-0.03em", color: "var(--ink)", margin: 0 }}
             >
               {title}
             </h1>
           )}
         </div>
 
-        {/* Events + Activity — top right. Events lives here on mobile only (v7 gave its
-            bottom-nav slot to the Database); desktop keeps it in the Sidebar. */}
-        <IconBtn href="/events" label="Events" icon={Calendar} />
-        <IconBtn href="/notifications" label="Activity" icon={Bell} badge={activityBadge || undefined} dot={activityDot} />
+        {/* Messages + Activity — top right, on every tab root (v9 [3]). */}
+        <IconBtn href="/inbox" label="Messages" icon={MessageCircle} badge={unread.msgs || undefined} />
+        <IconBtn href="/notifications" label="Activity" icon={Bell} badge={unread.notifs || undefined} />
       </div>
     </header>
   );

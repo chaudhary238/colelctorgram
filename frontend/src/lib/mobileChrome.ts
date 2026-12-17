@@ -10,10 +10,11 @@
 // pushed/overlay screen (details, create flows, search/inbox/notifications,
 // settings/stash/rewards, other people's profiles) owns its own top header, so
 // the AppBar would only double it up. BottomNav still handles tab-switching there.
-// DV7-02 — Database replaced Events as the 5th tab; /events is now a pushed screen
-// reached from the AppBar calendar icon, so it owns its own back header (and is NOT
-// a tab root any more).
-const TAB_ROOTS = ["/feed", "/market", "/db", "/community", "/profile"];
+// v9 nav (founder 2026-12-17): bottom bar is Home · Market · Database · Events · My Space.
+// /events is a tab root again (reverses DV7-02's calendar-icon placement). Community left
+// the bottom bar and is Home's second top tab ("Communities"), so /community keeps the
+// tab chrome too — it reads as Home (wordmark, Home tab lit).
+const TAB_ROOTS = ["/feed", "/community", "/market", "/db", "/events", "/profile"];
 
 // BottomNav hides on detail pages with a fixed bottom CTA bar (would stack) +
 // focused input flows where the tabs just get in the way. It STAYS on browsing

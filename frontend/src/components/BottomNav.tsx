@@ -2,23 +2,18 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, ShoppingBag, LayoutGrid, Users, User } from "lucide-react";
+import { Home, ShoppingBag, LayoutGrid, Calendar, User } from "lucide-react";
 import { hideBottomNav } from "@/lib/mobileChrome";
 
 /**
- * Mobile bottom tab bar (design_v7 Chrome.jsx BottomNav — DV7-02).
- * The 5 tabs EXACTLY: Home · Market · Database · Community · My Space.
- * v7 change: the Scorred DB gets a first-class tab, and Events gives up its slot
- * to make room — it moves UP to the MobileAppBar as a calendar icon (founder call
- * 2026-07-30; desktop keeps Events in the Sidebar, unchanged). DV7-06 renamed that
- * tab Database → Explore and made its search global; BOTH were reverted on 2026-08-01 —
- * it is the Database again, at `/db`, and its search matches catalogue items only.
- * Global search stayed where it was, behind the header's search icon at `/search`.
- * Create, Search, Events and the merged Activity inbox live in the MobileAppBar. Stash +
- * Settings live behind the `≡` menu on the My Space screen (AccountDrawer) —
- * My Space stays a first-class thumb-reachable tab (Instagram/Threads pattern).
- * Active Home renders the white seal in a red pill (v6). Shown only below `lg`;
- * desktop keeps the Sidebar. Safe-area-inset-bottom pad for the home indicator (R-04).
+ * Mobile bottom tab bar — design_v9 Chrome.jsx BottomNav.
+ * The 5 tabs EXACTLY: Home · Market · Database · Events · My Space (founder 2026-12-17,
+ * reverses DV7-02). Community lives in Home → "Communities" (the /community route),
+ * so Home stays lit there. Create, Search, Messages and Activity live in the
+ * MobileAppBar; Stash + Settings behind My Space's `≡` (AccountDrawer).
+ * v9 [9]: labels 11px medium, darker grey (slate-600); inactive icons slate-500.
+ * Active Home renders the white seal in a red pill. Shown only below `lg`; desktop
+ * keeps the Sidebar. Safe-area-inset-bottom pad for the home indicator (R-04).
  */
 type Tab = {
   href: string;
@@ -29,7 +24,7 @@ const TABS: Tab[] = [
   { href: "/feed", label: "Home", icon: Home },
   { href: "/market", label: "Market", icon: ShoppingBag },
   { href: "/db", label: "Database", icon: LayoutGrid },
-  { href: "/community", label: "Community", icon: Users },
+  { href: "/events", label: "Events", icon: Calendar },
   { href: "/profile", label: "My Space", icon: User },
 ];
 
@@ -46,8 +41,9 @@ export function BottomNav() {
     >
       <div className="flex items-stretch px-1 pt-2 pb-0.5">
         {TABS.map(({ href, label, icon: Icon }) => {
-          const active = pathname === href || pathname.startsWith(href + "/");
           const isHome = href === "/feed";
+          // Home → Communities is /community: still the Home tab.
+          const active = pathname === href || pathname.startsWith(href + "/") || (isHome && pathname === "/community");
           return (
             <Link
               key={href}
@@ -69,14 +65,14 @@ export function BottomNav() {
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src="/brand/icon-crop-white.png" width={21} height={21} alt="" style={{ objectFit: "contain", display: "block" }} />
                 ) : (
-                  <Icon size={20} strokeWidth={active ? 2.3 : 1.7} color={active ? "#fff" : "var(--slate-400)"} />
+                  <Icon size={20} strokeWidth={active ? 2.3 : 1.7} color={active ? "#fff" : "var(--slate-500)"} />
                 )}
               </span>
               <span
-                className="text-[10px] leading-none"
+                className="text-[11px] leading-none"
                 style={{
-                  fontWeight: active ? 700 : 400,
-                  color: active ? "var(--stamp-red-ink)" : "var(--slate-400)",
+                  fontWeight: active ? 700 : 500,
+                  color: active ? "var(--stamp-red-ink)" : "var(--slate-600)",
                   letterSpacing: active ? "-0.01em" : "0.01em",
                   transition: "color 200ms",
                 }}

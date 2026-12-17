@@ -6,7 +6,6 @@ import Link from "next/link";
 import { Calendar, Filter, Plus, MapPin, Search, Star, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { ApiEvent, EventCard } from "@/components/cards";
-import { DetailHeader } from "@/components/DetailHeader";
 import { Segmented, SectionLabel, EmptyNote, Tag, ProductPhoto, CategoryChip, Badge, Button } from "@/components/ui";
 import { useUser } from "@/lib/auth-context";
 import { ADD_CATEGORIES } from "@/lib/catalog";
@@ -157,15 +156,13 @@ export default function EventsPage() {
   return (
     <div className="w-full max-w-[680px] flex flex-col">
       <div className="sticky top-0 z-10 bg-[var(--paper)] border-b border-[var(--slate-200)]" style={{ padding: "12px 16px 10px" }}>
-        {/* row 0: back (mobile-only) + title. DV7-02 — Events lost its bottom-nav tab
-            to Database, so on mobile it's a pushed screen off the AppBar calendar icon
-            and carries its own back affordance (R-06 pattern).
-            v8 Sep-20 — centerTitle: the title matches the tab roots' AppBar treatment.
-            sticky={false}: this block (title + search + tabs) is the sticky unit. */}
-        <div style={{ marginBottom: 10 }}>
-          <DetailHeader sticky={false} fallback="/feed" title="Events" centerTitle mobileOnlyBack />
+        {/* v9 (founder 2026-12-17): Events is a bottom-bar tab root again — the mobile
+            AppBar carries the "Events" title and the red + (List an event), so the back
+            header is gone. Desktop has no AppBar: title here, desktop only (db pattern). */}
+        <div className="hidden lg:block" style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 21, letterSpacing: "-0.03em", marginBottom: 10 }}>
+          Events
         </div>
-        {/* row 1: search + list button (v8 EventsView metrics) */}
+        {/* row 1: search (v8 EventsView metrics) */}
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
           {/* v8 Sep-20 — minWidth 0 on the CONTAINER too: a flex child's min-width
               defaults to its content, so the field couldn't shrink and the row
@@ -184,9 +181,10 @@ export default function EventsPage() {
               {activeFilterCount > 0 && <span style={{ fontFamily: "var(--font-mono)", fontSize: 12, fontWeight: 700 }}>{activeFilterCount}</span>}
             </button>
           </div>
-          {/* v8 Sep-20 — stamp-red now (was slate-900): create verbs are red app-wide. */}
-          <Link href="/events/new" style={{ display: "flex", alignItems: "center", gap: 6, height: 40, padding: "0 13px", borderRadius: 12, border: "none", background: "var(--stamp-red)", color: "#fff", textDecoration: "none", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 13, flexShrink: 0, whiteSpace: "nowrap" }}>
-            <Plus size={15} strokeWidth={2.2} />List an event
+          {/* v9 [12]: the "List an event" button beside search is gone (the AppBar's red +
+              does it on mobile). Desktop has no AppBar, so it keeps a compact red +. */}
+          <Link href="/events/new" aria-label="List an event" className="hidden lg:flex" style={{ alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 12, background: "var(--stamp-red)", color: "#fff", flexShrink: 0, boxShadow: "0 2px 8px rgba(199,42,42,0.28)" }}>
+            <Plus size={20} strokeWidth={2.4} />
           </Link>
         </div>
         {/* row 2: tabs */}

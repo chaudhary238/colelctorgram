@@ -20,7 +20,6 @@ import { FollowListModal } from "@/components/FollowListModal";
 import { VouchGiveSheet, VouchListModal, VouchRequestModal } from "@/components/VouchSheets";
 import { ProfileMoreMenu } from "@/components/ProfileMoreMenu";
 import { AccountDrawer } from "@/components/AccountDrawer";
-import { useUnread } from "@/components/useUnread";
 import { RewardCard, BadgeShelf, TopSeasonBadge, AvatarFrame, fireToast } from "@/components/gamification";
 
 /* ── Types ──────────────────────────────────────────────────────── */
@@ -229,9 +228,6 @@ export function UserProfile({ handle, isOwn }: UserProfileProps) {
   const [showVouchRequest, setShowVouchRequest] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const [showAccountMenu, setShowAccountMenu] = useState(false); // ≡ account drawer (v7)
-  // Unread DM count for the header's Messages button. Same hook the Sidebar/AppBar use,
-  // so the number can't disagree with chrome.
-  const { msgs: msgUnread } = useUnread();
 
   const loadProfile = useCallback(async () => {
     setLoading(true);
@@ -503,14 +499,10 @@ export function UserProfile({ handle, isOwn }: UserProfileProps) {
           )}
         </div>
 
-        {/* Request a vouch + Messages — own profile only.
-            v7 pairs them on one row and, in the same batch, drops DMs out of the header
-            bell's badge (`Chrome.jsx`: `badge={unread}`, was `unread + msgUnread`). My
-            Space is now where you notice unread messages, so this button carries the
-            count. It opens the merged Activity screen on its Messages segment rather than
-            /inbox — DV7-05 made that one inbox on the web, and a second thread-list
-            surface is exactly the "two entry points" split founder QA rejected.
-            The strapline drops here: at two-up the button is too narrow for it. */}
+        {/* Request a vouch — own profile only. The Messages button that shared this row
+            left My Space in v9 [3] (founder 2026-12-17): Messages has its own header icon
+            with the unread count. (v9 also turns this into "+ Ask" under the Vouches
+            count — that lands with the My Space rebuild.) */}
         {isOwn && (
           <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
             <button
@@ -521,19 +513,6 @@ export function UserProfile({ handle, isOwn }: UserProfileProps) {
               <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, fontWeight: 600, color: "var(--verified-teal)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>Request a vouch</span>
               <ChevronRight size={15} style={{ color: "var(--verified-teal)", opacity: 0.7, flexShrink: 0 }} />
             </button>
-            <Link
-              href="/notifications?seg=messages"
-              aria-label={msgUnread ? `Messages, ${msgUnread} unread` : "Messages"}
-              style={{ display: "flex", alignItems: "center", gap: 7, flexShrink: 0, padding: "10px 12px", borderRadius: 11, border: "1px solid var(--border-strong)", background: "var(--paper-soft)", color: "var(--ink)", textDecoration: "none" }}
-            >
-              <MessageCircle size={16} />
-              <span style={{ fontSize: 13.5, fontWeight: 600 }}>Messages</span>
-              {msgUnread > 0 && (
-                <span style={{ minWidth: 19, height: 19, padding: "0 5px", borderRadius: 999, background: "var(--stamp-red)", color: "var(--paper)", fontFamily: "var(--font-mono)", fontSize: 10.5, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  {msgUnread}
-                </span>
-              )}
-            </Link>
           </div>
         )}
 

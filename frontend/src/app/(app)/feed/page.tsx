@@ -1,19 +1,23 @@
 "use client";
 
-// Home feed — tabs: For You · Explore · Following.
+// Home feed — design_v9 FeedView.jsx (founder 2026-12-17).
 //
-// QA 2026-08-04 (DV7-09):
-//  1. The hashtag pill slider under the tabs is GONE. It filtered the stream server-side
-//     (`?tag=`) off a curated /feed/tags list; v7's FeedView has no such row and the founder
-//     cut it. Hashtags are still rendered on each post and still link to /search.
-//  2. The For You tab's LEADING icon is the settings/sliders glyph, and that is the only
-//     icon on it — the house glyph and the trailing caret are both gone. The control is
-//     unchanged: tap For You while it's active to open the Customize-feed popover.
-//     Tried and rejected in QA: a standalone sliders button beside the tab group, and
-//     keeping the house icon with a sliders glyph trailing the label.
+// Home has two top tabs, For You · Communities (HomeTabs; Communities is /community).
+// Under For You sits a chip row: Latest · Hot · Following, plus a labelled Filter pill.
+//  - Latest  = sort=foryou. v9 calls the first chip "Latest" (pure newest-first), but the
+//    founder kept the LOCKED For You ranking (time-first, +12 follow/own, +6 interest,
+//    engagement ≤+12) behind the new label — it already reads newest-first.
+//  - Hot     = sort=top (engagement).
+//  - Following = following_only, newest first.
+//  - Filter  = v9's standalone pill (reverses the QA 2026-08-04 rejection of a standalone
+//    sliders button — v9 adopted fully). It opens the Customize-feed panel for now; the
+//    shared filter sheet replaces that panel in the Home rebuild. Red count when the
+//    prefs differ from the defaults (all categories, listings hidden).
+// The old Explore tab is gone.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Globe, SlidersHorizontal, UserPlus, Check } from "lucide-react";
+import { SlidersHorizontal, Check } from "lucide-react";
+import { HomeTabs } from "@/components/HomeTabs";
 import { api } from "@/lib/api";
 import { useUser, AuthUser } from "@/lib/auth-context";
 import { PostCard, SharedListingCard, ListingFeedCard, FeedEventCard, ApiPost, ApiListing, ApiEvent } from "@/components/cards";
@@ -31,9 +35,9 @@ type StreamItem =
   | { t: "event"; key: string; data: ApiEvent };
 
 const TABS = [
-  { id: "foryou", label: "For You", icon: SlidersHorizontal },
-  { id: "explore", label: "Explore", icon: Globe },
-  { id: "following", label: "Following", icon: UserPlus },
+  { id: "foryou", label: "Latest" },
+  { id: "hot", label: "Hot" },
+  { id: "following", label: "Following" },
 ] as const;
 
 type Tab = (typeof TABS)[number]["id"];
@@ -46,7 +50,7 @@ const PAGE_SIZE = 20;
 
 function buildFeedQuery(tab: Tab, page: number, pin?: string | null): string {
   const params = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
-  params.set("sort", tab === "foryou" ? "foryou" : "latest");
+  params.set("sort", tab === "foryou" ? "foryou" : tab === "hot" ? "top" : "latest");
   if (tab === "following") params.set("following_only", "true");
   if (pin) params.set("pin", pin);
   return `/feed?${params.toString()}`;
@@ -226,6 +230,9 @@ export default function FeedPage() {
   const restoredKeyRef = useRef<string | null>(null);
 
   const hideListings = user?.feed_prefs?.hide_listings ?? true;
+  // Filter pill count: how many prefs differ from the defaults (every category, listings hidden).
+  const prefCats = user?.feed_prefs?.categories ?? [];
+  const nFilters = (prefCats.length > 0 && prefCats.length < CATEGORIES.length ? 1 : 0) + (hideListings ? 0 : 1);
 
   // Keep the latest feed state in a ref so the unmount cleanup can snapshot it.
   const stateRef = useRef({ tab, posts, page, hasMore });
@@ -253,7 +260,8 @@ export default function FeedPage() {
     if (s) {
       restoredKeyRef.current = `${s.tab}|0`;
       scrollTopRef.current = s.scrollTop;
-      setTab(s.tab);
+      // Snapshots from before v9 may carry the retired "explore" tab.
+      setTab(TABS.some((t) => t.id === s.tab) ? s.tab : "foryou");
       setPosts(s.posts);
       setPage(s.page);
       setHasMore(s.hasMore);
@@ -422,43 +430,41 @@ export default function FeedPage() {
   return (
     <div className="w-full max-w-[680px] min-h-screen border-r border-[var(--slate-200)] bg-[var(--canvas)]">
         <div className="sticky top-0 z-10 bg-[var(--paper)] border-b border-[var(--slate-200)]" style={{ padding: "12px 16px" }}>
-          {/* feed sort tabs — "For You" doubles as the Customise control: tapping it
-              while active opens the Customize-feed popover (DF-07). No separate chip.
-              QA 2026-08-04 §2 changed ONLY the trigger glyph: the caret is now the
-              settings/sliders icon. Layout and behaviour are otherwise untouched. */}
+          <HomeTabs />
           <div className="relative">
-            <div className="flex gap-1 bg-[var(--slate-100)] rounded-[14px] p-1">
+            <div className="flex items-center gap-1.5" style={{ marginTop: 10 }}>
               {TABS.map((t) => {
                 const on = tab === t.id;
-                const Icon = t.icon;
-                const isForYou = t.id === "foryou";
                 return (
                   <button
                     key={t.id}
-                    onClick={() => {
-                      if (isForYou && on) setCustomOpen((o) => !o);
-                      else { setTab(t.id); setCustomOpen(false); }
-                    }}
-                    aria-label={isForYou && on ? "Customise feed" : t.label}
+                    onClick={() => { setTab(t.id); setCustomOpen(false); }}
+                    aria-pressed={on}
                     className={cn(
-                      // gap-2.5 (10px), not the old 6px — the icon was crowding the label.
-                      // v8 FeedView.jsx:88 — 130ms tab transition.
-                      "flex-1 flex items-center justify-center gap-2.5 rounded-[10px] py-2 px-1.5 text-[13.5px] whitespace-nowrap cursor-pointer border-none transition-all duration-[130ms]",
+                      // v9 FeedView pill(): 34px, 13.5px, ink when selected ("black = selected").
+                      "h-[34px] px-3.5 shrink-0 rounded-full text-[13.5px] whitespace-nowrap cursor-pointer border transition-colors duration-[130ms]",
                       on
-                        ? cn(
-                            "bg-[var(--paper)] font-bold shadow-[var(--shadow-2)]",
-                            // v8 — the active For You tab reads red while the customise
-                            // panel it toggles is open.
-                            isForYou && customOpen ? "text-[var(--stamp-red-ink)]" : "text-[var(--ink)]"
-                          )
-                        : "bg-transparent text-[var(--slate-500)] font-medium"
+                        ? "bg-[var(--ink)] border-[var(--ink)] text-white font-bold"
+                        : "bg-[var(--paper)] border-[var(--border-strong)] text-[var(--ink-soft)] font-semibold",
                     )}
                   >
-                    <Icon size={16} strokeWidth={on ? 2.3 : 1.9} />
                     {t.label}
                   </button>
                 );
               })}
+              <span className="flex-1" />
+              <button
+                onClick={() => setCustomOpen((o) => !o)}
+                aria-label={`Filter feed${nFilters ? ` · ${nFilters} active` : ""}`}
+                aria-expanded={customOpen}
+                className="h-[34px] px-3 max-[359px]:px-2.5 rounded-full flex items-center gap-1.5 shrink-0 cursor-pointer bg-[var(--paper)] border-[1.5px] border-[var(--ink)] text-[var(--ink)] text-[13.5px] font-bold"
+              >
+                <SlidersHorizontal size={15} strokeWidth={2} />
+                <span className="max-[359px]:hidden">Filter</span>
+                {nFilters > 0 && (
+                  <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--stamp-red)] text-white text-[11px] leading-[18px] text-center">{nFilters}</span>
+                )}
+              </button>
             </div>
 
             {customOpen && (
