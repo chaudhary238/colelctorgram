@@ -152,10 +152,8 @@ function AddToCollectionInner() {
         const xp = item.complete_xp;
         setTimeout(() => fireXpToast(xp, "Item details complete"), 2400);
       }
-      // v8 pops back to the database context after adding (AddToCollection.jsx:118) —
-      // the entry page refetches and now reads "In your collection". (v8's pop(2)
-      // to the grid was a stale-state workaround its prototype nav needed; ours isn't.)
-      router.replace(`/db/${encodeURIComponent(entry.sku)}`);
+      // v9 [3.6]: land on your new copy with the "Show it off" share card up.
+      router.replace(`/item/${item.id}?showoff=1`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not add this item");
       setSaving(false);

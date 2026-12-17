@@ -11,7 +11,8 @@
  *    byline (we retired the AdminCard "release" format — official posts are posts).
  *  - Share-to-feed showcase posts (ref_listing) render as the listing tile with the
  *    caption as the title (v9 `listing-share`).
- *  - Rank / badge / collection share-card posts arrive with the share cards work.
+ *  - Share-card posts (posts.share_card): rank / badge posts get a three-fact cover,
+ *    item / collection / shelf posts show the card itself (v9 FeedTile.jsx:109-115).
  *  - Cover ratios use v9's per-id hash (photos are cropped to fit, like the prototype).
  */
 
@@ -22,6 +23,7 @@ import { api } from "@/lib/api";
 import { Avatar, Money, ProductPhoto, SealMark } from "@/components/ui";
 import { conditionLabel } from "@/lib/catalog";
 import { refTone, type ApiListing, type ApiPost } from "@/components/cards";
+import { FeedShareCover, isShareCard } from "@/components/ShareCards";
 
 export type FeedItem =
   | { t: "post"; key: string; data: ApiPost }
@@ -186,6 +188,13 @@ export function FeedTile({ x }: { x: FeedItem }) {
     );
   }
 
+  if (isShareCard(p.share_card)) {
+    return (
+      <Frame href={href} title={p.title || p.body} author={author} meta={like}
+        cover={<div style={{ position: "relative", borderRadius: "12px 12px 0 0", overflow: "hidden", pointerEvents: "none" }}><FeedShareCover card={p.share_card} /></div>} />
+    );
+  }
+
   const src = p.images?.[0] ?? null;
   const tone = refTone(p.ref_sku ?? null);
 
@@ -236,6 +245,10 @@ function estimate(x: FeedItem): number {
   if (x.t === "listing") return 260;
   const p = x.data;
   if (p.ref_listing) return 260;
+  if (isShareCard(p.share_card)) {
+    const k = p.share_card.kind;
+    return k === "rank" || k === "badge" ? 260 : k === "shelf" ? 300 : k === "item" ? 360 : 280;
+  }
   if (p.type === "poll") return 200;
   if (!p.images?.length) return 200;
   const [w, h] = ratioFor(p.id).split("/").map(Number);

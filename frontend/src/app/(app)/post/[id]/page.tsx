@@ -13,6 +13,7 @@ import { ShareSheet } from "@/components/ShareSheet";
 import { useUser } from "@/lib/auth-context";
 import { Stars, ProductPhoto } from "@/components/ui";
 import { patchFeedSnapshotPost } from "@/lib/feedSnapshot";
+import { ShareCardFigure, isShareCard } from "@/components/ShareCards";
 
 interface Comment {
   id: string;
@@ -182,7 +183,9 @@ export default function PostDetailPage() {
                 <PostImages images={post.images} />
               </div>
             )}
-            {post.images.length === 0 && post.type === "showcase" && (
+            {/* v9 PostDetail :36-44 — a share-card post shows the full card. */}
+            {isShareCard(post.share_card) && <div style={{ marginBottom: 14 }}><ShareCardFigure card={post.share_card} /></div>}
+            {post.images.length === 0 && post.type === "showcase" && !isShareCard(post.share_card) && (
               <div style={{ marginBottom: 14 }}>
                 {/* v8 PostDetail:36 — the placeholder's watermark is the brand.
                     tone stays "teal": the post payload carries no tone field

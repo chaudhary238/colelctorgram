@@ -24,7 +24,8 @@ const TAB_ROOTS = ["/feed", "/community", "/market", "/db", "/events", "/profile
 // compose/add: the tabs just get in the way of a form.
 // /search behaves like v8's full-screen search overlay (Overlays.jsx:434): it covers
 // the bottom nav — exit is the header's Cancel button, not a tab switch (DV8 P0-1).
-const BOTTOMNAV_HIDE_PREFIX = ["/item/", "/listing/", "/db/", "/compose", "/add", "/chat/", "/onboarding", "/collection/finish", "/search"];
+// /share/* (v9 Share your rank / Share badge) end in a fixed Post + share-targets bar.
+const BOTTOMNAV_HIDE_PREFIX = ["/item/", "/listing/", "/db/", "/compose", "/add", "/chat/", "/onboarding", "/collection/finish", "/search", "/share/"];
 const isEventDetail = (p: string) => /^\/events\/(?!new$)[^/]+/.test(p); // has the RSVP CTA bar
 
 export function hideAppBar(pathname: string): boolean {

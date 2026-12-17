@@ -10,6 +10,8 @@
 import { useRouter } from "next/navigation";
 import { Pin } from "lucide-react";
 import { ProductPhoto, EmptyNote } from "@/components/ui";
+import { cdnImg } from "@/lib/cdn";
+import { corsSrc } from "@/lib/shareCard";
 
 const SHV_CSS = `
 .shv-unit{padding:0 8px;border-radius:3px;position:relative;margin-bottom:18px;
@@ -48,7 +50,9 @@ export function shelfItems<T extends { id: string; pin?: number | null }>(owned:
   return [...pins, ...rest].slice(0, SHELF_SLOTS);
 }
 
-export function ShelfUnit({ items, onOpen }: { items: ShelfItem[]; onOpen?: (id: string) => void }) {
+/** `plain` = the share card's copy: no buttons, plain CORS <img> (no srcset / lazy) so the
+ *  PNG export can inline the photos. */
+export function ShelfUnit({ items, onOpen, plain }: { items: ShelfItem[]; onOpen?: (id: string) => void; plain?: boolean }) {
   const rows: ShelfItem[][] = [];
   for (let i = 0; i < items.length; i += 4) rows.push(items.slice(i, i + 4));
   return (
@@ -60,7 +64,17 @@ export function ShelfUnit({ items, onOpen }: { items: ShelfItem[]; onOpen?: (id:
             <div className="shv-glow" />
             <div className="shv-light" />
             <div className="shv-row">
-              {r.map((it) => (
+              {r.map((it) => plain ? (
+                <div key={it.id} className="shv-item">
+                  <div className="shv-frm">
+                    <ProductPhoto tone={it.tone} ratio="1/1.32" rounded={0}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      {it.image && <img src={corsSrc(cdnImg(it.image, 480))} alt="" crossOrigin="anonymous" onError={(e) => { e.currentTarget.style.display = "none"; }} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />}
+                    </ProductPhoto>
+                  </div>
+                  <div className="shv-stand" />
+                </div>
+              ) : (
                 <button key={it.id} type="button" className="shv-item" onClick={() => onOpen?.(it.id)} aria-label={it.title}>
                   <div className="shv-frm">
                     {it.pinned && <span className="shv-pin" aria-label="Pinned" />}

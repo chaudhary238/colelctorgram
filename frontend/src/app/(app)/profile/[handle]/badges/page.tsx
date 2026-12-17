@@ -5,8 +5,9 @@
  * from a profile's badge shelf. */
 
 import { useEffect, useState } from "react";
+import { BadgeMedal } from "@/components/ShareCards";
 import { useParams, useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, Trophy, Info, Download, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Trophy, Info, Share2, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { Button, SectionLabel } from "@/components/ui";
 import {
@@ -15,66 +16,6 @@ import {
 } from "@/components/gamification";
 
 const TIER_LABEL: Record<string, string> = { gold: "Gold", silver: "Silver", bronze: "Bronze", finalist: "Finalist" };
-
-/* §9.19 P2 — shareable badge card. Renders the badge to an offscreen canvas and
- * shares it (Web Share API with files) or downloads a PNG. CSS-var colours are
- * resolved at runtime so gold/silver/bronze/finalist all export faithfully. */
-function cssVar(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-}
-function resolveColor(c: string): string {
-  const m = c.match(/^var\((--[\w-]+)\)$/);
-  return m ? (cssVar(m[1]) || "#888888") : c;
-}
-function drawStar(ctx: CanvasRenderingContext2D, cx: number, cy: number, outer: number, inner: number, color: string) {
-  ctx.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const r = i % 2 === 0 ? outer : inner;
-    const a = (Math.PI / 5) * i - Math.PI / 2;
-    ctx[i === 0 ? "moveTo" : "lineTo"](cx + r * Math.cos(a), cy + r * Math.sin(a));
-  }
-  ctx.closePath();
-  ctx.fillStyle = color;
-  ctx.fill();
-}
-async function exportBadge(badge: SeasonBadgeT) {
-  const m = BADGE_TIER[badge.tier] ?? BADGE_TIER.finalist;
-  const k = BADGE_KIND[badge.kind] ?? BADGE_KIND.weekly;
-  const W = 640, H = 800, S = 2;
-  const cv = document.createElement("canvas");
-  cv.width = W * S; cv.height = H * S;
-  const ctx = cv.getContext("2d");
-  if (!ctx) return;
-  ctx.scale(S, S);
-  const disp = cssVar("--font-display") || "system-ui";
-  ctx.fillStyle = "#FFFFFF"; ctx.fillRect(0, 0, W, H);
-  const cx = W / 2, cy = 252, r = 132;
-  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.fillStyle = resolveColor(m.fill); ctx.fill();
-  ctx.lineWidth = 16; ctx.strokeStyle = resolveColor(m.ring); ctx.stroke();
-  drawStar(ctx, cx, cy, 60, 26, resolveColor(m.ink));
-  ctx.textAlign = "center";
-  ctx.fillStyle = "#1A1A1A"; ctx.font = `800 40px ${disp}, system-ui, sans-serif`;
-  ctx.fillText(badge.title, cx, 472);
-  ctx.fillStyle = "#6B7280"; ctx.font = "500 22px system-ui, sans-serif";
-  ctx.fillText(`${k.label} · ${badge.period} · ${m.label}`, cx, 512);
-  ctx.fillStyle = resolveColor("var(--verified-teal)"); ctx.font = "700 28px system-ui, sans-serif";
-  ctx.fillText(`+${badge.bonus_xp} bonus XP`, cx, 596);
-  ctx.fillStyle = resolveColor("var(--stamp-red)"); ctx.font = `800 26px ${disp}, system-ui, sans-serif`;
-  ctx.fillText("Scorred", cx, 742);
-  cv.toBlob(async (blob) => {
-    if (!blob) return;
-    const file = new File([blob], `badge-${badge.period.replace(/\s+/g, "-")}.png`, { type: "image/png" });
-    const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean };
-    if (nav.canShare?.({ files: [file] })) {
-      try { await nav.share({ files: [file], title: badge.title }); return; } catch { /* cancelled — fall through to download */ }
-    }
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url; a.download = file.name; a.click();
-    URL.revokeObjectURL(url);
-  }, "image/png");
-}
 
 // A First Start badge rendered as a FeedBadge descriptor for the shared BadgeSheet.
 function fsBadge(fs: FirstStart): FeedBadgeT {
@@ -87,7 +28,18 @@ export default function BadgesPage() {
   const [d, setD] = useState<TrophyCaseData | null>(null);
   const [selected, setSelected] = useState<SeasonBadgeT | null>(null);
   const [fsOpen, setFsOpen] = useState(false);
+  // v9 BadgeShare.jsx:440-443 — "You earned a badge" pops once per session per badge.
+  const [earnedClosed, setEarnedClosed] = useState(false);
   useEffect(() => { api.get<TrophyCaseData>(`/users/${handle}/badges`).then(setD).catch(() => setD(null)); }, [handle]);
+  const fresh = d?.is_me ? d.new_badge ?? null : null;
+  const popKey = fresh ? `scorred:badge-earned:${fresh.id}` : "";
+  const showEarned = !!fresh && !earnedClosed && typeof window !== "undefined" && !sessionStorage.getItem(popKey);
+  const markSeen = () => {
+    if (popKey) sessionStorage.setItem(popKey, "1");
+    setEarnedClosed(true);
+    api.post("/users/me/badges/seen").catch(() => {});
+  };
+  const shareFresh = () => { markSeen(); if (fresh) router.push(`/share/badge?b=season:${fresh.id}&fresh=1`); };
 
   const first = d?.user.name.split(" ")[0] ?? "";
   const fs = d?.first_start ?? null;
@@ -108,12 +60,30 @@ export default function BadgesPage() {
           <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 18, letterSpacing: "-0.02em" }}>Badges</div>
           <div style={{ fontSize: 11.5, color: "var(--ink-faint)" }}>{d ? (d.is_me ? "Your trophy case" : `${first}’s trophy case`) : ""}</div>
         </div>
+        {/* v9 :451-452 — red Share (own, at least one badge). */}
+        {d?.is_me && totalCount > 0 && (
+          <button type="button" onClick={() => router.push(`/share/badge?b=${fs ? "first_start" : `season:${d.badges[0].id}`}`)} aria-label="Share a badge"
+            style={{ height: 34, padding: "0 12px", borderRadius: 10, border: "none", background: "var(--stamp-red)", color: "#fff", display: "flex", alignItems: "center", gap: 6, fontFamily: "var(--font-body)", fontSize: 13, fontWeight: 700, cursor: "pointer", boxShadow: "0 2px 8px rgba(255,36,66,.3)" }}>
+            <Share2 size={15} />Share
+          </button>
+        )}
       </div>
 
       {!d ? (
         <div style={{ padding: "48px 20px", textAlign: "center", color: "var(--ink-faint)" }}>Loading…</div>
       ) : (
         <div style={{ padding: 16 }}>
+          {/* v9 :455-464 — "You earned a {badge}" banner. */}
+          {fresh && (
+            <div style={{ display: "flex", alignItems: "center", gap: 11, padding: "11px 12px", borderRadius: 14, marginBottom: 14, background: "var(--stamp-red-soft)", border: "1.5px solid var(--stamp-red)" }}>
+              <SeasonBadge badge={fresh} size={38} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 700, color: "var(--ink)" }}>You earned a {TIER_LABEL[fresh.tier] ?? "Season"} Badge</div>
+                <div style={{ fontSize: 11.5, color: "var(--ink-mute)", marginTop: 1 }}>Show it off on Scorred or Instagram</div>
+              </div>
+              <button type="button" onClick={shareFresh} style={{ height: 30, padding: "0 13px", borderRadius: 999, border: "none", background: "var(--stamp-red)", color: "#fff", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "var(--font-body)" }}>Share</button>
+            </div>
+          )}
           {totalCount === 0 ? (
             <div style={{ textAlign: "center", padding: "40px 24px", color: "var(--ink-faint)" }}>
               <div style={{ display: "flex", justifyContent: "center", marginBottom: 14 }}>
@@ -220,8 +190,11 @@ export default function BadgesPage() {
         </div>
       )}
 
-      {selected && <SeasonBadgeModal badge={selected} onClose={() => setSelected(null)} />}
-      {fsOpen && fs && <BadgeSheet badge={fsBadge(fs)} onClose={() => setFsOpen(false)} />}
+      {selected && <SeasonBadgeModal badge={selected} onClose={() => setSelected(null)}
+        onShare={d?.is_me ? () => router.push(`/share/badge?b=season:${selected.id}`) : undefined} />}
+      {fsOpen && fs && <BadgeSheet badge={fsBadge(fs)} onClose={() => setFsOpen(false)}
+        onShare={d?.is_me ? () => router.push("/share/badge?b=first_start") : undefined} />}
+      {showEarned && fresh && <BadgeEarnedSheet badge={fresh} onShare={shareFresh} onLater={markSeen} />}
     </div>
   );
 }
@@ -235,7 +208,7 @@ function Stat({ n, label }: { n: number; label: string }) {
   );
 }
 
-function SeasonBadgeModal({ badge, onClose }: { badge: SeasonBadgeT; onClose: () => void }) {
+function SeasonBadgeModal({ badge, onClose, onShare }: { badge: SeasonBadgeT; onClose: () => void; onShare?: () => void }) {
   const m = BADGE_TIER[badge.tier] ?? BADGE_TIER.finalist;
   const k = BADGE_KIND[badge.kind] ?? BADGE_KIND.weekly;
   return (
@@ -249,7 +222,39 @@ function SeasonBadgeModal({ badge, onClose }: { badge: SeasonBadgeT; onClose: ()
         <div style={{ fontSize: 12.5, color: "var(--ink-faint)", marginTop: 4 }}>{k.label} · {badge.period}</div>
         <div style={{ marginTop: 10, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: m.ring, border: `1px solid ${m.ring}`, borderRadius: 999, padding: "3px 10px" }}>{m.label}</div>
         <div style={{ marginTop: 14, fontFamily: "var(--font-mono)", fontSize: 14, fontWeight: 700, color: "var(--verified-teal)" }}>+{badge.bonus_xp} bonus XP</div>
-        <Button variant="dark" icon={<Download size={15} />} onClick={() => exportBadge(badge)} style={{ marginTop: 20, width: "100%", justifyContent: "center" }}>Save image</Button>
+        {onShare && (
+          <button type="button" onClick={() => { onClose(); onShare(); }} style={{ marginTop: 20, width: "100%", height: 46, borderRadius: 12, border: "none", background: "var(--stamp-red)", color: "#fff", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 14.5, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+            <Share2 size={16} />Share achievement
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* v9 BadgeEarnedSheet — the red "You earned a badge." pop-up (our brand red, Geist,
+   a Lucide medal instead of the emoji). Share it → the Share badge screen ("I just
+   earned it."); Later just closes. Both mark your badges seen. */
+function BadgeEarnedSheet({ badge, onShare, onLater }: { badge: SeasonBadgeT; onShare: () => void; onLater: () => void }) {
+  const m = BADGE_TIER[badge.tier] ?? BADGE_TIER.finalist;
+  return (
+    <div onClick={onLater} className="fixed inset-0 z-[70] flex items-end justify-center" style={{ background: "rgba(20,17,15,.72)" }} role="dialog" aria-modal="true" aria-label="You earned a badge">
+      <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 480, background: "var(--stamp-red)", color: "#fff", borderRadius: "22px 22px 0 0", padding: "10px 20px calc(30px + env(safe-area-inset-bottom))", boxSizing: "border-box", animation: "sheetUp 380ms cubic-bezier(.22,1,.36,1)" }}>
+        <div style={{ width: 36, height: 4, borderRadius: 2, background: "rgba(255,255,255,.4)", margin: "0 auto 18px" }} />
+        <div style={{ fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 10.5, letterSpacing: "0.16em", textTransform: "uppercase", color: "rgba(255,255,255,.85)" }}>New badge</div>
+        <div style={{ fontFamily: "var(--font-display)", fontWeight: 900, fontSize: 46, lineHeight: 0.9, letterSpacing: "-0.03em", textTransform: "uppercase", marginTop: 6 }}>You earned<br />a badge.</div>
+        <div style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 18, padding: "4px 0" }}>
+          <BadgeMedal abs px={64} tierId="rookie" b={{ type: "season", tier: badge.tier || "finalist", kind: badge.kind, period: badge.period, bonus_xp: badge.bonus_xp }} />
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontFamily: "var(--font-display)", fontWeight: 800, fontSize: 19, letterSpacing: "-0.02em" }}>{TIER_LABEL[badge.tier] ?? "Season"} Badge</div>
+            <div style={{ fontSize: 12.5, color: "rgba(255,255,255,.85)", marginTop: 2, lineHeight: 1.35 }}>{m.label} · Weekly league · {badge.period}</div>
+            <div style={{ fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 12, color: "#FEF3C7", marginTop: 5 }}>+{badge.bonus_xp} bonus XP added</div>
+          </div>
+        </div>
+        <button type="button" onClick={onShare} style={{ width: "100%", height: 48, marginTop: 16, border: 0, borderRadius: 13, cursor: "pointer", background: "#14110F", color: "#fff", fontFamily: "var(--font-body)", fontSize: 15, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+          <Share2 size={17} />Share it
+        </button>
+        <button type="button" onClick={onLater} style={{ width: "100%", height: 42, marginTop: 6, border: 0, borderRadius: 13, cursor: "pointer", background: "transparent", color: "#fff", fontFamily: "var(--font-body)", fontSize: 14, fontWeight: 600 }}>Later</button>
       </div>
     </div>
   );

@@ -7,10 +7,11 @@ import { useRouter } from "next/navigation";
 import {
   LayoutGrid, BarChart3, CalendarDays, Eye, EyeOff, Clock,
   MessageCircle, CirclePlus, ShieldCheck, Star, Camera, Lock,
-  MoreHorizontal, Check, Menu, SlidersHorizontal, List, Layers, Pin, ChevronDown, X,
+  MoreHorizontal, Check, Menu, SlidersHorizontal, List, Layers, Pin, ChevronDown, X, Share2,
 } from "lucide-react";
 import { FilterSheet, AppliedFilterTags, SortDropdown, fsActiveCount, type FsField, type FsValues } from "@/components/FilterSheet";
 import { ShelfView, shelfItems } from "@/components/ShelfView";
+import { CollectionShareSheet, ItemShareSheet, type CollShareItem } from "@/components/ShareSheets";
 import { ADD_CATEGORIES } from "@/lib/catalog";
 import { api } from "@/lib/api";
 import { announceFollow } from "@/lib/followSync";
@@ -671,6 +672,9 @@ function CollectionTab({ items, portfolio, isOwn, viewPrivacy, posts, profile }:
   const [sort, setSort] = useState("recent");
   const [shown, setShown] = useState(COL_PAGE);
   const [pressItem, setPressItem] = useState<CollectionItem | null>(null);
+  // v9 share cards: the collection / shelf sheet (owner's Share button) and one item's card.
+  const [shareColl, setShareColl] = useState<null | "collection" | "shelf">(null);
+  const [shareItem, setShareItem] = useState<CollectionItem | null>(null);
   const [pinOverride, setPinOverride] = useState<Record<string, number | null>>({});
 
   if (items === null) {
@@ -861,9 +865,18 @@ function CollectionTab({ items, portfolio, isOwn, viewPrivacy, posts, profile }:
           )}
         </div>
         {isOwn && (
-          <button type="button" onClick={() => setMoreOpen(true)} aria-label={seg === "posts" ? "Posts options" : "More collection options"} title={seg === "posts" ? "Who can see your posts" : "PO Calendar, visibility"} style={sq(onCal && seg !== "posts")}>
-            <MoreHorizontal size={18} />
-          </button>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            {/* v9 :196-201 — icon-only Share: the Shelf card in Shelf view, else the Collection card. */}
+            {seg !== "posts" && (
+              <button type="button" onClick={() => setShareColl(view === "shelf" ? "shelf" : "collection")}
+                aria-label={view === "shelf" ? "Share shelf" : "Share collection"} title={view === "shelf" ? "Share your shelf" : "Share your collection"} style={sq(false)}>
+                <Share2 size={17} />
+              </button>
+            )}
+            <button type="button" onClick={() => setMoreOpen(true)} aria-label={seg === "posts" ? "Posts options" : "More collection options"} title={seg === "posts" ? "Who can see your posts" : "PO Calendar, visibility"} style={sq(onCal && seg !== "posts")}>
+              <MoreHorizontal size={18} />
+            </button>
+          </div>
         )}
       </div>
 
@@ -982,6 +995,11 @@ function CollectionTab({ items, portfolio, isOwn, viewPrivacy, posts, profile }:
             </button>
           );
         })()}
+        {isOwn && (pressItem.status === "owned" || pressItem.status === "preorder") && !isSoldItem(pressItem) && (
+          <button type="button" onClick={() => { const it = pressItem; setPressItem(null); setShareItem(it); }} style={{ ...act, height: 52 }}>
+            <Share2 size={18} style={{ color: "var(--ink-mute)" }} /><span style={{ flex: 1 }}>Share card</span>
+          </button>
+        )}
         <button type="button" onClick={() => { const id = pressItem.id; setPressItem(null); router.push(`/item/${id}`); }} style={{ ...act, height: 52 }}>
           <Eye size={18} style={{ color: "var(--ink-mute)" }} /><span style={{ flex: 1 }}>Open item</span>
         </button>
@@ -989,6 +1007,25 @@ function CollectionTab({ items, portfolio, isOwn, viewPrivacy, posts, profile }:
           <X size={18} /><span style={{ flex: 1 }}>Cancel</span>
         </button>
       </>, () => setPressItem(null), "Item options")}
+
+      {shareColl && (() => {
+        const toShare = (i: CollectionItem): CollShareItem => ({ id: i.id, title: titleForItem(i), image: i.image_url ?? null, tone: catForItem(i).tone, cat: catForItem(i).key });
+        const held = owned.filter((i) => !isSoldItem(i) && (i.status === "owned" || i.status === "preorder"));
+        // The API sends the collection newest first.
+        return (
+          <CollectionShareSheet handle={profile.handle} owned={held.map(toShare)}
+            shelf={shelfItems(owned.filter((i) => !isSoldItem(i) && i.status === "owned")).map(toShare)}
+            initialTab={shareColl} catLabel={(k) => ADD_CATEGORIES.find((c) => c.id === k)?.short ?? "Other"}
+            onClose={() => setShareColl(null)} />
+        );
+      })()}
+      {shareItem && (
+        <ItemShareSheet handle={profile.handle} onClose={() => setShareItem(null)} item={{
+          id: shareItem.id, title: titleForItem(shareItem), tone: catForItem(shareItem).tone, status: shareItem.status,
+          meta: shareItem.brand ?? "",
+          photos: shareItem.image_url ? [{ src: shareItem.image_url, mine: (shareItem.photo_count ?? 0) > 0 }] : [],
+        }} />
+      )}
     </div>
   );
 }

@@ -98,8 +98,8 @@ export default function DbEntryPage() {
       if (!(res.complete_xp && res.complete_xp > 0)) {
         setTimeout(() => fireToast("+20 XP when you add the condition"), 2500);
       }
-      const fresh = await api.get<DbEntry>(`/catalogue/${encodeURIComponent(entry.sku)}`);
-      load(fresh);
+      // v9 [3.6]: your copy's page, with the "Show it off" share card up.
+      router.replace(`/item/${res.id}?showoff=1`);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "";
       fireToast(msg.includes("Already") ? "Already in your collection" : msg || "Could not add this item");

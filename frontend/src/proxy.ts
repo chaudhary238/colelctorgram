@@ -33,6 +33,11 @@ function sessionLooksAlive(token: string | undefined): boolean {
 
 export default function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
+
+  // v9 share cards print "<site>/@handle" (beta.scorred.com/@handle now, app.scorred.com
+  // later — founder 2026-12-17). The short address opens that collector's profile.
+  const at = /^\/(?:@|%40)([A-Za-z0-9_.]{1,40})\/?$/i.exec(pathname);
+  if (at) return NextResponse.redirect(new URL(`/profile/${at[1].toLowerCase()}`, req.url));
   const hasSession = sessionLooksAlive(req.cookies.get("ch_refresh_token")?.value);
 
   if (PUBLIC_PREFIXES.some((p) => pathname.startsWith(p))) {

@@ -1,5 +1,6 @@
 "use client";
 
+import { ShareCardFigure, isShareCard } from "@/components/ShareCards";
 import { cdnImg, cdnSrcSet, SIZES } from "@/lib/cdn";
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
@@ -25,6 +26,8 @@ import { formatTime12FromDate } from "@/components/CityField";
 
 export interface ApiPost {
   id: string;
+  /** v9 share-card snapshot (components/ShareCards) — the card IS the post's picture. */
+  share_card?: { kind: string } | null;
   user_id: string;
   handle: string | null;
   name: string | null;
@@ -1323,6 +1326,12 @@ export function PostCard({ post, showFollow = false, authorRole = null, canModer
           <PostImages images={post.images} priority={priority} />
         </Link>
       )}
+      {/* v9 Cards.jsx:157-159 — share-card posts carry the card as their picture. */}
+      {isShareCard(post.share_card) && (
+        <Link href={`/post/${post.id}`} style={{ display: "block", padding: "12px 18px 0" }}>
+          <ShareCardFigure card={post.share_card} />
+        </Link>
+      )}
 
       {post.type === "poll" && post.poll_options && (
         <PollBlock postId={post.id} options={post.poll_options} initialVote={post.my_poll_vote} />
@@ -1541,6 +1550,7 @@ export function ISOCard({ post, authorRole = null, detail = false }: { post: Api
       {/* v8 Cards.jsx:815-819 — pad '0 16px 12px': below the body, above the actions.
           (The WANTED ribbon lives in the top corner, well above this block — no clash.) */}
       {post.images.length > 0 && <div style={{ padding: "0 16px 12px" }}><PostImages images={post.images} /></div>}
+      {isShareCard(post.share_card) && <div style={{ padding: "0 16px 12px" }}><ShareCardFigure card={post.share_card} /></div>}
 
       {/* DV4-07f: v4 groups save+share with heart/comment on the left; the teal CTA sits alone on the right (gap 8, pad-bottom 16). */}
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 18px 16px" }}>

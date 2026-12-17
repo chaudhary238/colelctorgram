@@ -6,7 +6,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, Gift } from "lucide-react";
+import { ChevronLeft, Gift, Share2, Trophy } from "lucide-react";
 import { api } from "@/lib/api";
 import { Avatar } from "@/components/ui";
 import {
@@ -53,6 +53,13 @@ export default function LeaderboardPage() {
           <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 18, letterSpacing: "-0.02em" }}>Leaderboard</div>
           <div style={{ fontSize: 11.5, color: "var(--ink-faint)" }}>Top collectors</div>
         </div>
+        {/* v9 Rewards.jsx:328 — red Share, only when you're on this board. */}
+        {ready && board!.me && (
+          <button type="button" onClick={() => router.push(`/share/rank?period=${period}`)} aria-label="Share your rank"
+            style={{ height: 34, padding: "0 12px", borderRadius: 10, border: "none", background: "var(--stamp-red)", color: "#fff", display: "flex", alignItems: "center", gap: 6, fontFamily: "var(--font-body)", fontSize: 13, fontWeight: 700, cursor: "pointer", boxShadow: "0 2px 8px rgba(255,36,66,.3)" }}>
+            <Share2 size={15} />Share
+          </button>
+        )}
       </div>
 
       {/* filters — Weekly / Lifetime (v3 §9); sticky w/ the reset clock (v8 Rewards.jsx:327) */}
@@ -125,6 +132,18 @@ export default function LeaderboardPage() {
                   <span style={{ fontSize: 13.5, fontWeight: 600 }}>You’re <b style={{ fontFamily: "var(--font-mono)" }}>#{board!.me.rank}</b> {periodLabel}</span>
                   <span style={{ marginLeft: "auto", fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 14 }}>{fmt(board!.me.points)} <span style={{ fontSize: 10, opacity: 0.7 }}>XP</span></span>
                 </div>
+              )}
+              {/* v9 Rewards.jsx:392-401 — "Show off your #N". */}
+              {board!.me && (
+                <button type="button" onClick={() => router.push(`/share/rank?period=${period}`)}
+                  style={{ margin: "8px 16px 6px", width: "calc(100% - 32px)", display: "flex", alignItems: "center", gap: 11, padding: "11px 12px", borderRadius: 14, border: "1.5px solid var(--stamp-red)", background: "var(--stamp-red-soft)", cursor: "pointer", textAlign: "left", fontFamily: "var(--font-body)" }}>
+                  <span style={{ width: 36, height: 36, borderRadius: 10, flexShrink: 0, background: "var(--stamp-red)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center" }}><Trophy size={18} /></span>
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span style={{ display: "block", fontSize: 13.5, fontWeight: 700, color: "var(--ink)" }}>Show off your #{board!.me.rank}</span>
+                    <span style={{ display: "block", fontSize: 11.5, color: "var(--ink-mute)", marginTop: 1 }}>Post it on Scorred or share to Instagram</span>
+                  </span>
+                  <span style={{ height: 30, padding: "0 13px", borderRadius: 999, background: "var(--stamp-red)", color: "#fff", fontSize: 12.5, fontWeight: 700, display: "flex", alignItems: "center" }}>Share</span>
+                </button>
               )}
 
               {/* ranks 4+ */}

@@ -17,7 +17,7 @@ import { useRouter } from "next/navigation";
 import {
   Box, Sparkles, Medal, Gem, Flame, Crown, Star, Camera, Heart,
   User, Shield, Calendar, MessageCircle, Gift, Zap, Database,
-  PlusCircle, CheckCircle2, Lock, ChevronRight, type LucideIcon,
+  PlusCircle, CheckCircle2, Lock, ChevronRight, Share2, type LucideIcon,
 } from "lucide-react";
 import { api } from "@/lib/api";
 
@@ -42,8 +42,13 @@ export interface LbRow {
   points: number; tier_id: string; tier_name: string; badge: FeedBadgeT; is_me: boolean;
 }
 export interface Standing { rank: number; points: number; tier_id: string; tier_name: string; badge: FeedBadgeT }
-export interface SeasonBadgeT { id: string; tier: string; kind: string; period: string; title: string; bonus_xp: number }
-export interface TrophyCaseData { first_start: FirstStart | null; count: number; bonus_xp_total: number; badges: SeasonBadgeT[]; user: { handle: string; name: string; avatar_url: string | null }; is_me: boolean }
+export interface SeasonBadgeT { id: string; tier: string; kind: string; period: string; title: string; bonus_xp: number; awarded_at?: string | null }
+export interface TrophyCaseData {
+  first_start: FirstStart | null; count: number; bonus_xp_total: number; badges: SeasonBadgeT[];
+  user: { handle: string; name: string; avatar_url: string | null }; is_me: boolean;
+  /** v9 — owner only: the newest season badge you haven't seen yet. */
+  new_badge?: SeasonBadgeT | null;
+}
 
 /* ── Rank ladder (mirrors REWARD_TIERS in services/gamification.py) ──────── */
 export const REWARD_TIERS: TierInfo[] = [
@@ -337,7 +342,7 @@ export type SheetBadge = FeedBadgeT | { kind: "season"; season: SeasonBadgeT };
 const SEASON_SHEET_NAME: Record<string, string> = {
   gold: "Gold Badge", silver: "Silver Badge", bronze: "Bronze Badge", finalist: "Finalist Badge",
 };
-export function BadgeSheet({ badge, onClose }: { badge: SheetBadge; onClose: () => void }) {
+export function BadgeSheet({ badge, onClose, onShare }: { badge: SheetBadge; onClose: () => void; onShare?: () => void }) {
   const isFirst = badge.kind === "first_start";
   const isSeason = badge.kind === "season";
   const typeLabel = isSeason ? "Season badge" : isFirst ? "Permanent badge" : "Rank badge";
@@ -375,6 +380,13 @@ export function BadgeSheet({ badge, onClose }: { badge: SheetBadge; onClose: () 
           <div style={{ fontSize: 14, color: "var(--ink-mute)", lineHeight: 1.65, maxWidth: 280, margin: "0 auto" }}>{desc}</div>
         </div>
         <div style={{ padding: "0 20px" }}>
+          {/* v9 shared.jsx:1081 — your own badge: "Share achievement" above Close. */}
+          {onShare && (
+            <button onClick={() => { onClose(); onShare(); }}
+              style={{ width: "100%", padding: 14, marginBottom: 8, borderRadius: 14, border: "none", background: "var(--stamp-red)", color: "#fff", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 15, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+              <Share2 size={17} />Share achievement
+            </button>
+          )}
           <button
             onClick={onClose}
             style={{ width: "100%", padding: 14, borderRadius: 14, border: "none", background: "var(--bone)", color: "var(--ink)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 15, cursor: "pointer" }}
@@ -501,6 +513,11 @@ export function RewardCard({ handle, isMe }: { handle: string; isMe: boolean }) 
   );
 }
 
+/** The Share badge screen's ?b= for a sheet badge. */
+export function shareKey(b: SheetBadge): string {
+  return b.kind === "season" ? `season:${b.season.id}` : b.kind === "first_start" ? "first_start" : "rank";
+}
+
 /* ── BadgeShelf — First Start + season badges on the profile header (v3 §2.1) ──
    v8 Rewards.jsx:67-121 — a bare inline-flex strip (no wrapper pill): each badge
    is INDIVIDUALLY tappable → BadgeSheet, a "+N" mono circle collects the
@@ -525,7 +542,7 @@ export function BadgeShelf({ handle, style }: { handle: string; style?: React.CS
   const openCase = () => router.push(`/profile/${handle}/badges`);
   return (
     <>
-      {sheet && <BadgeSheet badge={sheet} onClose={() => setSheet(null)} />}
+      {sheet && <BadgeSheet badge={sheet} onClose={() => setSheet(null)} onShare={d.is_me ? () => router.push(`/share/badge?b=${shareKey(sheet)}`) : undefined} />}
       <span style={{ display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0, ...style }}>
         {slots.map((slot, i) => (
           <span key={slot.key} style={{ marginLeft: i ? -6 : 0, borderRadius: "50%", boxShadow: "0 0 0 2px var(--paper)", position: "relative" }}>

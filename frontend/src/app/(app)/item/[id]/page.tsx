@@ -3,14 +3,15 @@
 import { StickyDetailBar } from "@/components/StickyDetailBar";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import {
-  ArrowLeft, ArrowLeftRight, Check, Clock, Flag, Gift, Lock, MoreHorizontal, Pencil, PlusCircle, Search, Send, SlidersHorizontal, Star, Tag as TagIcon, Trash2, X,
+  ArrowLeft, ArrowLeftRight, Check, Clock, Flag, Gift, Lock, MoreHorizontal, Pencil, PlusCircle, Search, Send, Share2, SlidersHorizontal, Star, Tag as TagIcon, Trash2, X,
 } from "lucide-react";
 import { BackButton } from "@/components/BackButton";
 import { PaidPriceSheet } from "@/components/PaidPriceSheet";
 import { ContributeCard, ContributeSheet } from "@/components/DbContribute";
 import { ReportCatalogueSheet } from "@/components/ReportCatalogueSheet";
+import { ItemShareSheet } from "@/components/ShareSheets";
 import { api } from "@/lib/api";
 import { track } from "@/lib/analytics";
 import { useUser } from "@/lib/auth-context";
@@ -82,6 +83,7 @@ interface ApiItem {
 // all come from the shared record so this page reads identically to /db/[sku].
 interface CatEntry {
   sku: string;
+  thumbnail_url?: string | null;
   is_verified: boolean;
   submitted_by_handle: string | null;
   // v9 — public fields, review state, credits.
@@ -347,6 +349,13 @@ export default function ItemDetailPage() {
 
   const [reporting, setReporting] = useState(false); // DV6-13 — report this catalogue entry
   const [contributing, setContributing] = useState(false); // v9 Contribute to this
+  // v9 share card: the header Share icon, or "Show it off" right after an add (?showoff=1).
+  const [sharing, setSharing] = useState(false);
+  // useSearchParams (not window.location): after router.replace the page can render before the URL updates.
+  const showoffParam = useSearchParams().get("showoff") === "1";
+  const [showoffDone, setShowoffDone] = useState(false);
+  const showoff = showoffParam && !showoffDone;
+  const setShowoff = (v: boolean) => { if (!v) { setShowoffDone(true); router.replace(`/item/${id}`, { scroll: false }); } };
   // Star = wishlist (taxonomy 2026-07-11) — non-owner only; lands in Saved → Wishlist.
   const [wishlisted, setWishlisted] = useState(false);
   const [wishBusy, setWishBusy] = useState(false);
@@ -451,9 +460,11 @@ export default function ItemDetailPage() {
       if (!(res.complete_xp && res.complete_xp > 0)) {
         setTimeout(() => fireToast("+20 XP when you add the condition"), 2500);
       }
-      // Flip the local state in place — the CTA re-renders as "In your collection".
+      // Flip the local state in place — the CTA re-renders as "In your collection" —
+      // then (v9 [3.6]) open YOUR new copy with the "Show it off" share card up.
       setMyCopy({ id: res.id, status: "owned" });
       setCat((c) => (c ? { ...c, viewer_item: { id: res.id, status: "owned" } } : c));
+      router.push(`/item/${res.id}?showoff=1`);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "";
       fireToast(msg.includes("Already") ? "Already in your collection" : msg || "Could not add this item");
@@ -604,6 +615,25 @@ export default function ItemDetailPage() {
     ? { rating_avg: cat.rating_avg, rating_count: cat.rating_count, my_rating: cat.my_rating }
     : null;
 
+  // v9 [2.2] Share icon (header + sticky bar) — your own copy that you hold or pre-ordered.
+  const canShare = isOwnItem && (isOwned || isPreorder) && !isSold && !!user?.handle;
+  const shareBtn = (scrim: boolean) => (
+    <button type="button" onClick={() => setSharing(true)} title="Share card" aria-label="Share card"
+      style={scrim
+        ? { display: "flex", alignItems: "center", justifyContent: "center", width: 38, height: 38, borderRadius: 12, border: "none", background: "rgba(20,17,15,0.5)", backdropFilter: "blur(6px)", color: "var(--paper)", cursor: "pointer" }
+        : { display: "flex", alignItems: "center", justifyContent: "center", width: 34, height: 34, borderRadius: 10, border: "1px solid var(--border)", background: "var(--paper)", color: "var(--ink)", cursor: "pointer" }}>
+      <Share2 size={16} />
+    </button>
+  );
+  const shareInput = {
+    id: item.id, title, tone, status: item.status,
+    meta: [item.brand, item.scale && item.scale !== "—" ? item.scale : null, item.release_year != null ? String(item.release_year) : null].filter(Boolean).join(" · "),
+    photos: [
+      ...(item.photo_count > 0 ? (item.images ?? []).map((src) => ({ src, mine: true })) : []),
+      ...((item.photo_count > 0 ? cat?.thumbnail_url : (item.images ?? [])[0] ?? cat?.thumbnail_url) ? [{ src: (item.photo_count > 0 ? cat?.thumbnail_url : (item.images ?? [])[0] ?? cat?.thumbnail_url) as string, mine: false }] : []),
+    ],
+  };
+
   // Contributor line: catalogue submitter first; an intel row falls back to its owner.
   const addedBy = cat?.submitted_by_handle ?? (isIntel ? item.owner_handle ?? null : null);
   // v9: your own catalogue entry, still pending review → Edit / Delete instead of Contribute.
@@ -613,13 +643,15 @@ export default function ItemDetailPage() {
     <div className="w-full max-w-[680px] flex flex-col pb-20">
       {/* v9 [1]: Back + title once the photo scrolls away. (v9's Share-card action joins
           this bar with the share cards.) */}
-      <StickyDetailBar fallback="/profile" title={title} />
+      <StickyDetailBar fallback="/profile" title={title} trailing={canShare ? shareBtn(false) : undefined} />
       {/* v8 :162-166 — the header floats transparent over the photo: a scrimmed back
           button, no "Item detail" title bar and no kebab (Manage lives in the footer
           CTA). The report flag keeps the same scrim chrome. */}
       <div style={{ position: "relative" }}>
         <div style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 3, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 16px" }}>
           <BackButton fallback="/profile" transparent />
+          <div style={{ flex: 1 }} />
+          {canShare && <span style={{ marginRight: item.sku ? 8 : 0 }}>{shareBtn(true)}</span>}
           {item.sku && (
             <button type="button" onClick={() => setReporting(true)} title="Report this entry" aria-label="Report this entry"
               style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 38, height: 38, borderRadius: 12, border: "none",
@@ -932,6 +964,10 @@ export default function ItemDetailPage() {
       )}
       {convertPrice && <PaidPriceSheet title={title} cta="Move to my collection" busy={statusBusy} onClose={() => setConvertPrice(false)} onConfirm={(r) => setStatus("owned", r)} />}
       {askPrice && <PaidPriceSheet title={title} busy={adding} onClose={() => setAskPrice(false)} onConfirm={(r) => addToCollection(r)} />}
+      {(sharing || (showoff && canShare)) && (
+        <ItemShareSheet item={shareInput} handle={user!.handle} justAdded={showoff && !sharing}
+          onClose={() => { setSharing(false); setShowoff(false); }} />
+      )}
       {reporting && item.sku && (
         <ReportCatalogueSheet sku={item.sku} onClose={() => setReporting(false)} />
       )}
