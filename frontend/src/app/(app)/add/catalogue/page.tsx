@@ -164,6 +164,17 @@ function AddListingPageInner() {
   const [linkedSku, setLinkedSku] = useState<string | null>(skuParam);
   // The linked entry's est_retail_price — anchors "MRP ~₹X" inside the asking price.
   const [linkedEst, setLinkedEst] = useState(0);
+  // v9 (founder 2026-12-17): the anchor is the TYPICAL price owners paid (median of the
+  // price spread), falling back to the estimate — no single "MRP"/average.
+  const [linkedTypical, setLinkedTypical] = useState(0);
+  useEffect(() => {
+    if (!linkedSku) return;
+    let live = true;
+    api.get<{ median: number | null }>(`/catalogue/${encodeURIComponent(linkedSku)}/prices`)
+      .then((r) => { if (live) setLinkedTypical(r?.median ?? 0); })
+      .catch(() => { if (live) setLinkedTypical(0); });
+    return () => { live = false; };
+  }, [linkedSku]);
   // DV8 — identity card "Fix item details" reveal state.
   const [idOpen, setIdOpen] = useState(false);
   const dupDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -892,7 +903,7 @@ function AddListingPageInner() {
                 <Label required missing={tried && miss.price}>Asking price</Label>
                 {/* DV8 — MRP anchor from the linked entry's est_retail_price, inside the field. */}
                 <MoneyField value={price} onChange={setPrice} cur={priceCur} onCur={setPriceCur} bad={tried && miss.price} placeholder="Your price" big
-                  trailing={linkedEst > 0 ? `MRP ~${formatMoney(linkedEst)}` : undefined} />
+                  trailing={linkedSku && linkedTypical > 0 ? `Typical ${formatMoney(linkedTypical)}` : linkedEst > 0 ? `Est. ${formatMoney(linkedEst)}` : undefined} />
 
                 <Label hint="optional">Condition notes</Label>
                 <textarea value={condNote} onChange={(e) => setCondNote(e.target.value)} rows={2} placeholder="Box wear, paint, joints, what's included…" style={{ ...fieldStyle, height: "auto", padding: "11px 13px", lineHeight: 1.5, resize: "none", fontSize: 14.5, background: "var(--paper)" }} />

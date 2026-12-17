@@ -184,6 +184,16 @@ export default function EditItemPage() {
         // Already listed → v8 shows the listing terms prefilled inside the open card
         // (editListing branch, :269-289). Seed price from the item payload, then pull
         // condition notes + terms off the live listing itself.
+        // v9 SellView: a NEW listing's asking price starts at what you paid, else the
+        // typical (median) price owners paid, else the entry's estimate. Editable.
+        if (!d.is_listed) {
+          if (d.value) setPrice(String(Math.round(d.value / 100)));
+          else if (d.sku) {
+            api.get<{ median: number | null; est: number | null }>(`/catalogue/${encodeURIComponent(d.sku)}/prices`)
+              .then((r) => { if (alive && (r?.median || r?.est)) setPrice((v) => v || String(Math.round((r.median ?? r.est ?? 0) / 100))); })
+              .catch(() => {});
+          }
+        }
         if (d.is_listed && d.listing_id) {
           if (d.listing_price != null) setPrice(String(Math.round(d.listing_price / 100)));
           if (d.listing_currency) setPriceCur(d.listing_currency);
