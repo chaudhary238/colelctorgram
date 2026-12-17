@@ -28,6 +28,8 @@ const inr = (paise: number) => `₹${Math.round(paise / 100).toLocaleString("en-
 
 export function PriceSpread({ sku }: { sku: string }) {
   const [d, setD] = useState<Spread | null>(null);
+  // Hovered / tapped point: a dot index, or "median". Shows a price bubble above it.
+  const [hover, setHover] = useState<number | "median" | null>(null);
   useEffect(() => {
     let live = true;
     api.get<Spread>(`/catalogue/${encodeURIComponent(sku)}/prices`).then((r) => { if (live) setD(r); }).catch(() => {});
@@ -47,9 +49,20 @@ export function PriceSpread({ sku }: { sku: string }) {
     );
   }
 
-  const lo = d.min!, hi = d.max!;
-  const span = Math.max(1, hi - lo);
-  const pos = (v: number) => (hi === lo ? 50 : ((v - lo) / span) * 100);
+  // Scale the bar to the regular prices so they spread across the width; outliers sit
+  // in a short gutter at each end (past a dashed break) instead of squashing the rest.
+  const inliers = d.prices.filter((p) => !p.outlier).map((p) => p.value);
+  const lo = inliers.length ? Math.min(...inliers) : d.min!;
+  const hi = inliers.length ? Math.max(...inliers) : d.max!;
+  const lowOut = d.prices.some((p) => p.outlier && p.value < lo);
+  const highOut = d.prices.some((p) => p.outlier && p.value > hi);
+  const gL = lowOut ? 10 : 0, gR = highOut ? 10 : 0;
+  const pos = (v: number) => {
+    if (v < lo) return 2;
+    if (v > hi) return 98;
+    if (hi === lo) return 50;
+    return gL + ((v - lo) / (hi - lo)) * (100 - gL - gR);
+  };
   const single = d.count === 1;
   return (
     <div style={{ marginBottom: 14 }}>
@@ -62,25 +75,56 @@ export function PriceSpread({ sku }: { sku: string }) {
           {` · ${d.count.toLocaleString("en-IN")} collector${d.count === 1 ? "" : "s"}`}
         </span>
       </div>
-      {/* The strip: full range, middle half shaded, median tick, one dot per collector. */}
-      <div aria-hidden style={{ position: "relative", height: 26, marginTop: 10 }}>
-        <div style={{ position: "absolute", left: 0, right: 0, top: 12, height: 2, borderRadius: 2, background: "var(--border)" }} />
+      {/* The strip: full range, middle half shaded, median tick, one dot per collector.
+          Hover (desktop) or tap (phone) a dot or the median line to see its price. */}
+      <div style={{ position: "relative", height: 26, marginTop: 30 }} onMouseLeave={() => setHover(null)}>
+        <div style={{ position: "absolute", left: `${gL}%`, right: `${gR}%`, top: 12, height: 2, borderRadius: 2, background: "var(--border)" }} />
+        {lowOut && <div style={{ position: "absolute", left: 0, width: `${gL - 2}%`, top: 12, borderTop: "2px dashed var(--border)" }} />}
+        {highOut && <div style={{ position: "absolute", right: 0, width: `${gR - 2}%`, top: 12, borderTop: "2px dashed var(--border)" }} />}
         {!single && (
           <div style={{ position: "absolute", top: 8, height: 10, borderRadius: 5, background: "var(--stamp-red-soft)", left: `${pos(d.low!)}%`, width: `${Math.max(2, pos(d.high!) - pos(d.low!))}%` }} />
         )}
-        {d.prices.map((p, i) => (
-          <span key={i} title={inr(p.value)} style={{ position: "absolute", top: 9, width: 8, height: 8, marginLeft: -4, borderRadius: 999, left: `${pos(p.value)}%`,
-            background: p.outlier ? "var(--ink-ghost)" : "var(--ink)", opacity: p.outlier ? 0.6 : 0.85, border: "1.5px solid var(--paper)" }} />
-        ))}
-        <span style={{ position: "absolute", top: 4, width: 2, height: 18, marginLeft: -1, borderRadius: 1, background: "var(--stamp-red)", left: `${pos(d.median!)}%` }} />
+        <button type="button" aria-label={`Middle price ${inr(d.median!)}`}
+          onMouseEnter={() => setHover("median")} onFocus={() => setHover("median")} onBlur={() => setHover(null)}
+          onClick={() => setHover((h) => (h === "median" ? null : "median"))}
+          style={{ position: "absolute", top: 0, height: 26, width: 14, marginLeft: -7, left: `${pos(d.median!)}%`, padding: 0, border: "none", background: "none", cursor: "pointer", zIndex: 2 }}>
+          <span style={{ position: "absolute", top: 4, left: 6, width: 2, height: 18, borderRadius: 1, background: "var(--stamp-red)" }} />
+        </button>
+        {d.prices.map((p, i) => {
+          const on = hover === i;
+          return (
+            <button key={i} type="button" aria-label={`${inr(p.value)}${p.outlier ? ", far from the rest" : ""}`}
+              onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} onBlur={() => setHover(null)}
+              onClick={() => setHover((h) => (h === i ? null : i))}
+              style={{ position: "absolute", top: 3, width: 20, height: 20, marginLeft: -10, left: `${pos(p.value)}%`, padding: 0, border: "none", background: "none", cursor: "pointer", zIndex: on ? 4 : 3, display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <span style={{ width: on ? 12 : 8, height: on ? 12 : 8, borderRadius: 999, transition: "all 120ms",
+                background: p.outlier ? "var(--ink-ghost)" : on ? "var(--stamp-red)" : "var(--ink)", opacity: p.outlier && !on ? 0.6 : on ? 1 : 0.85, border: "1.5px solid var(--paper)" }} />
+            </button>
+          );
+        })}
+        {hover !== null && (() => {
+          const v = hover === "median" ? d.median! : d.prices[hover].value;
+          const label = hover === "median" ? `Middle · ${inr(v)}` : d.prices[hover].outlier ? `${inr(v)} · far from the rest` : inr(v);
+          const x = pos(v);
+          // Keep the bubble on screen at the ends of the strip.
+          const shift = x < 12 ? "0%" : x > 88 ? "-100%" : "-50%";
+          return (
+            <div role="status" style={{ position: "absolute", bottom: 24, left: `${x}%`, transform: `translateX(${shift})`, zIndex: 5, pointerEvents: "none",
+              background: "var(--ink)", color: "var(--paper)", borderRadius: 7, padding: "4px 8px", whiteSpace: "nowrap",
+              fontFamily: "var(--font-mono)", fontSize: 12, fontWeight: 700, boxShadow: "var(--shadow-2)" }}>
+              {label}
+            </div>
+          );
+        })()}
       </div>
-      <div style={{ display: "flex", justifyContent: "space-between", fontFamily: "var(--font-mono)", fontSize: 10.5, color: "var(--ink-faint)" }}>
+      {/* End labels line up with the regular-price range (outliers sit past it). */}
+      <div style={{ display: "flex", justifyContent: "space-between", fontFamily: "var(--font-mono)", fontSize: 10.5, color: "var(--ink-faint)", paddingLeft: `${Math.max(0, gL - 4)}%`, paddingRight: `${Math.max(0, gR - 4)}%` }}>
         <span>{inr(lo)}</span>
         {!single && <span>middle {inr(d.median!)}</span>}
         <span>{inr(hi)}</span>
       </div>
       <div style={{ fontSize: 11, color: "var(--ink-faint)", marginTop: 4 }}>
-        What owners paid, one price each. Greyed dots are far from the rest.
+        What owners paid, one price each. Hover or tap a dot to see its price; greyed dots are far from the rest.
       </div>
     </div>
   );
