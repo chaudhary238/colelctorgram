@@ -224,7 +224,9 @@ export default function EditItemPage() {
   const missPhoto = allPhotos.length === 0;
   const missCond = !cond;
   const missPrice = !price || Number(price) <= 0;
-  const invalid = missPhoto || missCond || (sell && missPrice);
+  // v9 (founder 2026-12-17): what you paid is mandatory on an owned copy.
+  const missPaid = !(Number(paid) > 0);
+  const invalid = missPhoto || missCond || missPaid || (sell && missPrice);
   // v8 condition display label (:362-369) — a graded slab reads "PSA 9", not "Graded".
   const condLabel = (() => {
     if (!cond) return "";
@@ -468,9 +470,9 @@ export default function EditItemPage() {
 
             {/* What you paid — v8 :790-792: "optional / private" hint, "Only you see
                 this." helper; completes the item for +20 XP. */}
-            <div style={{ marginTop: 18 }}><Lbl hint="optional / private">What you paid</Lbl></div>
-            <MoneyField value={paid} onChange={setPaid} cur={paidCur} onCur={setPaidCur} placeholder="Purchase price" />
-            <div style={{ fontSize: 11.5, color: "var(--ink-faint)", margin: "7px 2px 0" }}>Only you see this.</div>
+            <div style={{ marginTop: 18 }}><Lbl required missing={tried && missPaid} hint="private">What you paid</Lbl></div>
+            <MoneyField value={paid} onChange={setPaid} cur={paidCur} onCur={setPaidCur} placeholder="Purchase price" bad={tried && missPaid} />
+            <div style={{ fontSize: 11.5, color: "var(--ink-faint)", margin: "7px 2px 0" }}>Only you see this. It counts anonymously toward the item&rsquo;s price range.</div>
           </div>
 
           {/* ── List for sale — v8's red-tinted card (:856-902): stamp-red-soft tint,

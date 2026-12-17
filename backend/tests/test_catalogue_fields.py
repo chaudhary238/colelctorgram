@@ -171,7 +171,7 @@ async def test_own_pending_entry_edit_and_delete_rules(client, db):
     maker = await signup_verified(client, "ownmaker")
     other = await signup_verified(client, "ownother")
     r = await client.post("/v1/items", headers=maker["headers"], json={
-        "custom_title": "My Rare Thing", "brand": "Hot Toys", "category": "figures", "status": "owned",
+        "custom_title": "My Rare Thing", "brand": "Hot Toys", "category": "figures", "status": "owned", "value": 100000,
         "cover_url": "https://img.test/cover.png"})
     assert r.status_code == 201, r.text
     sku = r.json().get("sku")
@@ -199,3 +199,19 @@ async def test_add_to_database_keeps_clean_fields(client, db):
     await db.refresh(e)
     assert e.fields == {"brand": "Other", "line": "Mafex", "type": "Statue", "franchise": "Original / Other", "scale": "1/6",
                         "_new": {"franchise": "Made Up IP", "brand": "Tiny Indie Studio"}}
+
+
+@pytest.mark.asyncio
+async def test_paid_price_is_mandatory_for_owned_and_preorder(client, db):
+    from app.models.catalogue import Catalogue
+    db.add(Catalogue(sku="V9-$", title="Needs a price", brand="Bandai", category="figures"))
+    await db.commit()
+    u = await signup_verified(client, "payer")
+    no = await client.post("/v1/items", headers=u["headers"], json={"sku": "V9-$", "quick": True, "status": "owned"})
+    assert no.status_code == 422 and no.json()["detail"] == "Add what you paid"
+    po = await client.post("/v1/items", headers=u["headers"], json={"sku": "V9-$", "status": "preorder"})
+    assert po.status_code == 422
+    wish = await client.post("/v1/items", headers=u["headers"], json={"sku": "V9-$", "status": "wishlist"})
+    assert wish.status_code == 201                     # wishlist rows have no price
+    ok = await client.post("/v1/items", headers=u["headers"], json={"sku": "V9-$", "quick": True, "status": "owned", "value": 250000})
+    assert ok.status_code == 201, ok.text

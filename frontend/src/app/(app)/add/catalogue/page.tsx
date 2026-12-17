@@ -302,6 +302,8 @@ function AddListingPageInner() {
     // and the field may be hidden behind the summary card.
     scale: !identityFixed && usesScale && (scale === "Other" ? !scaleOther.trim() : !scale),
     cond: acq === "inhand" && !cond,
+    // v9 (founder 2026-12-17): what you paid is mandatory — the total for a pre-order.
+    paid: acq === "inhand" ? !(Number(paid) > 0) : !(Number(poTotal) > 0),
     price: canSell && forSale && !price.trim(),
   };
   const invalid = Object.values(miss).some(Boolean);
@@ -816,9 +818,9 @@ function AddListingPageInner() {
               </div>
             )}
 
-            <Label hint="optional / private">What you paid</Label>
+            <Label required missing={tried && miss.paid} hint="private">What you paid</Label>
             <MoneyField value={paid} onChange={setPaid} cur={paidCur} onCur={setPaidCur} placeholder="Purchase price" />
-            <div style={{ fontSize: 11.5, color: "var(--ink-faint)", margin: "7px 2px 0" }}>Only you see this.</div>
+            <div style={{ fontSize: 11.5, color: "var(--ink-faint)", margin: "7px 2px 0" }}>Only you see this. It counts anonymously toward the item&rsquo;s price range.</div>
           </>
         )}
 
@@ -848,7 +850,7 @@ function AddListingPageInner() {
                   style={{ ...fieldStyle, marginTop: 9, background: "var(--paper)", fontFamily: "var(--font-mono)", fontSize: 13 }} />
               </div>
               <div style={{ flex: 1 }}>
-                <SectionLabel>Total price (₹)</SectionLabel>
+                <Label required missing={tried && miss.paid}>Total price (₹)</Label>
                 <div style={{ display: "flex", alignItems: "center", gap: 6, height: 46, marginTop: 9, padding: "0 13px", borderRadius: 12, border: "1px solid var(--border-strong)", background: "var(--paper)" }}>
                   <span style={{ fontFamily: "var(--font-mono)", fontSize: 15, color: "var(--ink-faint)" }}>₹</span>
                   <input value={poTotal} onChange={(e) => setPoTotal(e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" placeholder="0"

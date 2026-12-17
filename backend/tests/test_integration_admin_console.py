@@ -215,7 +215,7 @@ async def test_announcement_reaches_audience(client, db):
 
 async def _new_db_entry(client, user, title):
     r = await client.post("/v1/items", headers=user["headers"], json={
-        "custom_title": title, "category": "figures", "status": "owned",
+        "custom_title": title, "category": "figures", "status": "owned", "value": 100000,
         "cover_url": "https://img.test/cover.png"})
     assert r.status_code == 201, r.text
     return r.json()
@@ -308,7 +308,7 @@ async def test_entry_gallery_shows_shared_photos_only(client, db):
     await make_admin(db, "boss9")
     first = await _new_db_entry(client, owner, "Zorblax Prime Deluxe Action Figure")
     second = await client.post("/v1/items", headers=owner["headers"], json={
-        "custom_title": "Zorblax Prime Deluxe Action Figure Ver 2", "category": "kits", "status": "owned",
+        "custom_title": "Zorblax Prime Deluxe Action Figure Ver 2", "category": "kits", "status": "owned", "value": 50000,
         "cover_url": "https://img.test/other.png"})
     assert second.status_code == 201, second.text
     for query in ("url=https://img.test/shared.png&is_public=true", "url=https://img.test/private.png"):

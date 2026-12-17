@@ -106,11 +106,13 @@ function AddToCollectionInner() {
 
   // DV8 — condition is required for an Owned copy (red * + tried treatment, invalid toast).
   const missCond = status === "owned" && !cond;
+  // v9 (founder 2026-12-17): what you paid is mandatory — the total for a pre-order.
+  const missPaid = status === "owned" ? !(Number(paid) > 0) : !(Number(poTotal) > 0);
   const isGraded = status === "owned" && isGradedCondition(entry?.category, cond);
 
   async function submit() {
     if (saving || !entry) return;
-    if (missCond) { setTried(true); fireToast("Fill the required fields marked *"); return; }
+    if (missCond || missPaid) { setTried(true); fireToast("Fill the required fields marked *"); return; }
     setSaving(true);
     setError(null);
     try {
@@ -303,11 +305,15 @@ function AddToCollectionInner() {
               )}
 
               {/* DV8 — currency selector joins "What you paid" here too (MoneyField pattern). */}
-              <div style={{ marginTop: 18 }}><SectionLabel>What you paid</SectionLabel></div>
+              <div style={{ marginTop: 18, display: "flex", alignItems: "center", gap: 6 }}>
+                <SectionLabel>What you paid</SectionLabel>
+                <span style={{ color: tried && missPaid ? "var(--stamp-red-ink)" : "var(--ink-ghost)", fontSize: 13, fontWeight: 700 }}>*</span>
+                {tried && missPaid && <span style={{ fontSize: 11, color: "var(--stamp-red-ink)", marginLeft: "auto", fontWeight: 600 }}>Required</span>}
+              </div>
               <div style={{ marginTop: 9 }}>
                 <MoneyField value={paid} onChange={setPaid} cur={paidCur} onCur={setPaidCur} placeholder="Purchase price" />
               </div>
-              <div style={{ fontSize: 11.5, color: "var(--ink-faint)", margin: "7px 2px 0" }}>Only you see this — it tracks your collection&rsquo;s value.</div>
+              <div style={{ fontSize: 11.5, color: "var(--ink-faint)", margin: "7px 2px 0" }}>Only you see this. It counts anonymously toward the item&rsquo;s price range.</div>
             </>
           ) : (
             /* DV8 — v8 field order (AddToCollection.jsx:211-278): Order date → Release window →
@@ -332,7 +338,7 @@ function AddToCollectionInner() {
               </div>
               <div style={{ display: "flex", gap: 11 }}>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 11.5, color: "var(--ink-faint)", marginBottom: 6 }}>Total price</div>
+                  <div style={{ fontSize: 11.5, color: tried && missPaid ? "var(--stamp-red-ink)" : "var(--ink-faint)", marginBottom: 6 }}>Total price *</div>
                   <div style={{ display: "flex", alignItems: "center", gap: 6, height: 42, padding: "0 12px", borderRadius: 10, border: "1px solid var(--border-strong)", background: "var(--paper)" }}>
                     <span style={{ fontFamily: "var(--font-mono)", fontSize: 15, color: "var(--ink-faint)" }}>₹</span>
                     <input value={poTotal} onChange={(e) => setPoTotal(e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" placeholder="0"
@@ -379,7 +385,7 @@ function AddToCollectionInner() {
               height: 48, borderRadius: 13, border: "none", cursor: saving ? "wait" : "pointer",
               background: "var(--stamp-red)", color: "var(--paper)",
               fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 15,
-              opacity: missCond ? 0.55 : 1,
+              opacity: missCond || missPaid ? 0.55 : 1,
             }}
           >
             {saving ? "Adding…" : `Add to ${status === "owned" ? "Owned" : "Pre-order"}`}

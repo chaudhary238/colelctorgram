@@ -193,6 +193,13 @@ async def add_item(
         raise HTTPException(status_code=400, detail="Either sku or custom_title required")
     if body.status not in VALID_ITEM_STATUSES:
         raise HTTPException(status_code=400, detail="Invalid item status")
+    # v9 (founder 2026-12-17): "What you paid" is mandatory when adding a copy you own,
+    # quick-add included; a pre-order needs its total price. It stays private and feeds
+    # the item page's price spread. Wishlist / DB-contribution rows have no price.
+    if body.status == "owned" and not (body.value and body.value > 0):
+        raise HTTPException(status_code=422, detail="Add what you paid")
+    if body.status == "preorder" and not ((body.preorder_total or 0) > 0 or (body.value or 0) > 0):
+        raise HTTPException(status_code=422, detail="Add the total price")
 
     # DV8 quick-add duplicate guard — only a REAL copy blocks (v8 bug list: a
     # wishlist row must not count as owned; it converts to the new copy instead).

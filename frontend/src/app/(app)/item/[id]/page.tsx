@@ -8,6 +8,7 @@ import {
   ArrowLeft, ArrowLeftRight, Check, Clock, Flag, Gift, Lock, MoreHorizontal, Pencil, PlusCircle, Search, Send, SlidersHorizontal, Star, Tag as TagIcon, Trash2, X,
 } from "lucide-react";
 import { BackButton } from "@/components/BackButton";
+import { PaidPriceSheet } from "@/components/PaidPriceSheet";
 import { ContributeCard, ContributeSheet } from "@/components/DbContribute";
 import { ReportCatalogueSheet } from "@/components/ReportCatalogueSheet";
 import { api } from "@/lib/api";
@@ -324,6 +325,10 @@ export default function ItemDetailPage() {
   const [cat, setCat] = useState<CatEntry | null>(null);
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
+  // v9: "What you paid" is mandatory — the add button asks for it first (PaidPriceSheet).
+  const [askPrice, setAskPrice] = useState(false);
+  // v9: converting a wishlist / contribution row to Owned also needs what you paid.
+  const [convertPrice, setConvertPrice] = useState(false);
   // v8 :68-79 — the visitor's own fresh copy after "I own this too" flips the CTA
   // to the reactive secondary "In your collection" state (also covers skuless items
   // where there is no catalogue record to hang viewer_item on).
@@ -430,20 +435,21 @@ export default function ItemDetailPage() {
   // v8 :75-78 — the visitor CTA QUICK-adds (+5 XP now, +20 when finished later);
   // the wishlist-conversion + duplicate guard live server-side behind quick:true.
   // Same staged toast pattern as the /db grid (db/page.tsx quickAdd).
-  async function addToCollection() {
+  async function addToCollection(rupees: number) {
+    setAskPrice(false);
     if (adding || !item) return;
     setAdding(true);
     try {
       const res = await api.post<{ id: string; add_xp?: number; complete_xp?: number }>(
         "/items",
-        item.sku ? { sku: item.sku, quick: true, status: "owned" } : { custom_title: item.custom_title, status: "owned" },
+        item.sku ? { sku: item.sku, quick: true, status: "owned", value: rupees * 100, value_currency: "INR" } : { custom_title: item.custom_title, status: "owned", value: rupees * 100, value_currency: "INR" },
       );
       if (res.add_xp && res.add_xp > 0) fireXpToast(res.add_xp, "Added to collection");
       else fireToast("Added to collection");
       // Quick adds land without condition & price — teach the +20 XP finish, staggered
       // so the two toasts don't overlap (they share the same fixed slot).
       if (!(res.complete_xp && res.complete_xp > 0)) {
-        setTimeout(() => fireToast("+20 XP when you add condition & price"), 2500);
+        setTimeout(() => fireToast("+20 XP when you add the condition"), 2500);
       }
       // Flip the local state in place — the CTA re-renders as "In your collection".
       setMyCopy({ id: res.id, status: "owned" });
@@ -458,14 +464,15 @@ export default function ItemDetailPage() {
 
   // DV8-07 — "Change to pre-order" / "It arrived — mark as owned" / wish-intel
   // conversion. The server clears the pre-order fields on the preorder → owned flip.
-  async function setStatus(status: "owned" | "preorder") {
+  async function setStatus(status: "owned" | "preorder", paidRupees?: number) {
     if (!item || statusBusy) return;
+    setConvertPrice(false);
     setStatusBusy(true);
     // v8 splits the owned-flip copy: a pre-order ARRIVING (:113) vs a wish/intel
     // row CONVERTING (:87) — the old code toasted the arrived line for both.
     const arrived = status === "owned" && item.status === "preorder";
     try {
-      const out = await api.patch<ApiItem>(`/items/${item.id}`, { status });
+      const out = await api.patch<ApiItem>(`/items/${item.id}`, paidRupees ? { status, value: paidRupees * 100, value_currency: "INR" } : { status });
       if ((out.complete_xp ?? 0) > 0) fireXpToast(out.complete_xp as number, "Item complete");
       if (status === "preorder") fireToast("Moved to pre-orders");
       else if (arrived) fireToast("It’s yours — moved to Owned", "Check the condition and what you paid");
@@ -740,7 +747,7 @@ export default function ItemDetailPage() {
             </button>
           ) : (
             // v8 :86-89 — your own wish (or intel seed) converts with one tap.
-            <button onClick={() => setStatus("owned")} disabled={statusBusy} style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 48, borderRadius: 13, background: "var(--stamp-red)", /* v9 [8] main action = red */ color: "var(--paper)", border: "none", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 15, cursor: statusBusy ? "wait" : "pointer" }}>
+            <button onClick={() => (item.value ? setStatus("owned") : setConvertPrice(true))} disabled={statusBusy} style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 48, borderRadius: 13, background: "var(--stamp-red)", /* v9 [8] main action = red */ color: "var(--paper)", border: "none", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 15, cursor: statusBusy ? "wait" : "pointer" }}>
               <PlusCircle size={18} /> I own this now
             </button>
           )
@@ -756,7 +763,7 @@ export default function ItemDetailPage() {
                 </Link>
               ) : (
                 /* v8 :75-78 — dark quick-add with the plus-circle glyph. */
-                <button onClick={addToCollection} disabled={adding} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 48, borderRadius: 13, background: "var(--stamp-red)", /* v9 [8] main action = red */ color: "var(--paper)", border: "none", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 15, cursor: adding ? "wait" : "pointer" }}>
+                <button onClick={() => setAskPrice(true)} disabled={adding} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 48, borderRadius: 13, background: "var(--stamp-red)", /* v9 [8] main action = red */ color: "var(--paper)", border: "none", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 15, cursor: adding ? "wait" : "pointer" }}>
                   <PlusCircle size={18} /> {adding ? "Adding…" : "I own this too"}
                 </button>
               );
@@ -923,6 +930,8 @@ export default function ItemDetailPage() {
       {soldOpen && isOwnItem && (
         <MarkSoldSheet isListed={item.is_listed} busy={soldBusy} onConfirm={markSold} onClose={() => setSoldOpen(false)} />
       )}
+      {convertPrice && <PaidPriceSheet title={title} cta="Move to my collection" busy={statusBusy} onClose={() => setConvertPrice(false)} onConfirm={(r) => setStatus("owned", r)} />}
+      {askPrice && <PaidPriceSheet title={title} busy={adding} onClose={() => setAskPrice(false)} onConfirm={(r) => addToCollection(r)} />}
       {reporting && item.sku && (
         <ReportCatalogueSheet sku={item.sku} onClose={() => setReporting(false)} />
       )}

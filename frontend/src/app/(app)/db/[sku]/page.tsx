@@ -10,6 +10,7 @@ import { fireToast, fireXpToast } from "@/components/gamification";
 import { BackButton } from "@/components/BackButton";
 import { DetailHeader } from "@/components/DetailHeader";
 import { ReportCatalogueSheet } from "@/components/ReportCatalogueSheet";
+import { PaidPriceSheet } from "@/components/PaidPriceSheet";
 import { ContributeCard, ContributeSheet } from "@/components/DbContribute";
 import { Tag } from "@/components/ui";
 import { ItemPageBody, type RatingAggregate } from "@/components/ItemPageBody";
@@ -62,6 +63,8 @@ export default function DbEntryPage() {
   const [contributing, setContributing] = useState(false);
   const [wishBusy, setWishBusy] = useState(false);
   const [adding, setAdding] = useState(false);
+  // v9: "What you paid" is mandatory — the add button asks for it first (PaidPriceSheet).
+  const [askPrice, setAskPrice] = useState(false);
 
   const load = useCallback((e: DbEntry): boolean => {
     // v8 = one page per sku: a held copy means THIS entry's page is your copy's page.
@@ -80,19 +83,20 @@ export default function DbEntryPage() {
   // ownership card's gap rows); it never opens a form. A wishlist row converts
   // server-side; an intel row stays as contribution credit beside the new copy.
   // (Pre-order tracking still starts from Create → Add item, same as v8's search flow.)
-  async function quickAddOwned() {
+  async function quickAddOwned(rupees: number) {
+    setAskPrice(false);
     if (!entry || adding) return;
     setAdding(true);
     const converting = !!entry.viewer_item;
     try {
       const res = await api.post<{ id: string; add_xp?: number; complete_xp?: number }>(
-        "/items", { sku: entry.sku, quick: true, status: "owned" },
+        "/items", { sku: entry.sku, quick: true, status: "owned", value: rupees * 100, value_currency: "INR" },
       );
       const label = converting ? "Moved to your collection" : "Added to collection";
       if (res.add_xp && res.add_xp > 0) fireXpToast(res.add_xp, label);
       else fireToast(label);
       if (!(res.complete_xp && res.complete_xp > 0)) {
-        setTimeout(() => fireToast("+20 XP when you add condition & price"), 2500);
+        setTimeout(() => fireToast("+20 XP when you add the condition"), 2500);
       }
       const fresh = await api.get<DbEntry>(`/catalogue/${encodeURIComponent(entry.sku)}`);
       load(fresh);
@@ -215,7 +219,7 @@ export default function DbEntryPage() {
                 (both convert to an owned copy; finish via the ownership card's gap rows). */}
             <button
               type="button"
-              onClick={quickAddOwned}
+              onClick={() => setAskPrice(true)}
               disabled={adding}
               style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 48, borderRadius: 13, border: "none", background: "var(--stamp-red)", color: "var(--paper)", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 15, cursor: adding ? "wait" : "pointer" }}
             >
@@ -247,6 +251,7 @@ export default function DbEntryPage() {
         </div>
       </div>
 
+      {askPrice && <PaidPriceSheet title={entry.title} busy={adding} onClose={() => setAskPrice(false)} onConfirm={(r) => quickAddOwned(r)} />}
       {reporting && <ReportCatalogueSheet sku={entry.sku} onClose={() => setReporting(false)} />}
       {contributing && <ContributeSheet sku={entry.sku} reviewed={!!entry.reviewed} ownPending={ownPending} onClose={() => setContributing(false)} />}
     </div>
