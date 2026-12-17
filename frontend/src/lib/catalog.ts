@@ -30,11 +30,12 @@ export function formatMoney(amountMinor: number, currency: string = "INR"): stri
 // full plural name ("Action Figures"); `chipLabel` is v8's singular chip wording
 // (design_v8 data.jsx CATEGORIES) used on selection chips in the add flows.
 export const ADD_CATEGORIES = [
-  { id: "figures", label: "Action Figures", chipLabel: "Action Figure" },
-  { id: "diecast", label: "Diecast", chipLabel: "Diecast" },
-  { id: "kits", label: "Model Kits & Lego", chipLabel: "Model Kits & Lego" },
-  { id: "designer", label: "Designer Toys & Blind Boxes", chipLabel: "Designer Toys & Blind Boxes" },
-  { id: "tcg", label: "Trading Cards (TCG)", chipLabel: "Trading Cards (TCG)" },
+  // `short` (v9 data.jsx) — compact name for 3-up pill grids (Filter feed, post categories).
+  { id: "figures", label: "Action Figures", chipLabel: "Action Figure", short: "Action Figures" },
+  { id: "diecast", label: "Diecast", chipLabel: "Diecast", short: "Diecast" },
+  { id: "kits", label: "Model Kits & Lego", chipLabel: "Model Kits & Lego", short: "Model Kits" },
+  { id: "designer", label: "Designer Toys & Blind Boxes", chipLabel: "Designer Toys & Blind Boxes", short: "Designer Toys" },
+  { id: "tcg", label: "Trading Cards (TCG)", chipLabel: "Trading Cards (TCG)", short: "TCG" },
 ] as const;
 
 // Per-category scale options (designer + tcg use no scale — null).

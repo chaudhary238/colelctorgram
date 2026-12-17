@@ -171,10 +171,16 @@ async def get_feed(
     # For You honours Customize-feed categories: category-tagged posts outside the
     # selection drop; untagged posts (and a no-op full selection) pass through (DF-11).
     # Followed authors bypass it — following someone outranks a topic filter (2026-11-01).
-    if sort == "foryou" and pref_cats:
+    # v9 Home: the "Filter feed" sheet applies to Latest (sort=foryou) AND Hot (sort=top);
+    # Following (following_only) ignores it. `other: false` drops untagged posts — v9's
+    # "Other" category option; prefs saved before v9 have no key and keep them.
+    show_other = prefs.get("other", True) is not False
+    if sort in ("foryou", "top") and not following_only and (pref_cats or not show_other):
         posts = [
             p for p in posts
-            if not p.category or p.category in pref_cats or str(p.user_id) in followed_ids
+            if str(p.user_id) in followed_ids
+            or (p.category in pref_cats if p.category else show_other)
+            or (p.category and not pref_cats)
         ]
 
     if sort == "latest":

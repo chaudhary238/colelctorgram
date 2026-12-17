@@ -180,3 +180,30 @@ async def test_followed_authors_bypass_the_customize_filter(client):
     ids = await _foryou(client, viewer["headers"])
     assert followed_post in ids
     assert stranger_post not in ids
+
+
+@pytest.mark.asyncio
+async def test_v9_filter_applies_to_hot_and_other_hides_untagged(client):
+    """v9 Home: the Filter-feed categories apply to Hot (sort=top) as well as Latest, and
+    the "Other" option (feed_prefs.other) controls posts with no category."""
+    author = await signup_verified(client, "v9author")
+    viewer = await signup_verified(client, "v9viewer")
+    tcg = await _post(client, author["headers"], "tcg")
+    untagged = await _post(client, author["headers"], None)
+
+    async def hot():
+        r = await client.get("/v1/feed?sort=top", headers=viewer["headers"])
+        assert r.status_code == 200, r.text
+        return [p["id"] for p in r.json()["items"]]
+
+    await client.patch("/v1/users/me", headers=viewer["headers"], json={
+        "feed_prefs": {"categories": ["figures"], "hide_listings": True}})
+    assert tcg not in await hot()
+    assert untagged in await hot()             # pre-v9 prefs (no "other" key) keep untagged posts
+
+    await client.patch("/v1/users/me", headers=viewer["headers"], json={
+        "feed_prefs": {"categories": ["figures"], "other": False, "hide_listings": True}})
+    assert untagged not in await hot()
+    assert untagged not in await _foryou(client, viewer["headers"])
+    following = await client.get("/v1/feed?sort=latest&following_only=true", headers=viewer["headers"])
+    assert following.status_code == 200

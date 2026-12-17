@@ -153,6 +153,9 @@ class SuggestedUserOut(BaseModel):
     handle: str
     name: str
     followers_count: int
+    # v9 Home "Collectors to follow" card shows the avatar and city.
+    avatar_url: Optional[str] = None
+    city: Optional[str] = None
 
     model_config = {"from_attributes": True}
 

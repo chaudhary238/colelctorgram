@@ -14,13 +14,23 @@
 //    shared filter sheet replaces that panel in the Home rebuild. Red count when the
 //    prefs differ from the defaults (all categories, listings hidden).
 // The old Explore tab is gone.
+//
+// Posts render as a 2-column tile grid (FeedTile.tsx). Events left the stream — they show
+// only as a suggestion card. Suggestion cards (collectors, an event, a community) break
+// the grid after every 6th tile in Latest, each once, each with ✕ (v9 code says 6; its
+// changelog says 5). The "Filter feed" sheet holds Categories (5 + Other) and "Hide
+// marketplace listings"; v9 removed Sort, Reset and Suggestions from it (15 Dec).
+// Categories default to ALL when unset (ours) — v9 seeds them from your interests; the
+// ranking already boosts interests, so we don't also hide the rest.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SlidersHorizontal, Check } from "lucide-react";
 import { HomeTabs } from "@/components/HomeTabs";
 import { api } from "@/lib/api";
 import { useUser, AuthUser } from "@/lib/auth-context";
-import { PostCard, SharedListingCard, ListingFeedCard, FeedEventCard, ApiPost, ApiListing, ApiEvent } from "@/components/cards";
+import { ApiPost, ApiListing, ApiEvent, ApiCommunity } from "@/components/cards";
+import { FeedGrid, type FeedItem } from "@/components/FeedTile";
+import { SuggestionCard, PeopleRow, readDismissed, writeDismissed, type RecKind, type SuggestedUser } from "@/components/FeedSuggestions";
 import { cn } from "@/lib/utils";
 import { ADD_CATEGORIES } from "@/lib/catalog";
 import {
@@ -29,10 +39,7 @@ import {
 import { onFollowChange } from "@/lib/followSync";
 import { markPrimaryReady, useSecondaryReady } from "@/lib/loadOrder";
 
-type StreamItem =
-  | { t: "post"; key: string; data: ApiPost }
-  | { t: "listing"; key: string; data: ApiListing }
-  | { t: "event"; key: string; data: ApiEvent };
+type StreamItem = FeedItem;
 
 const TABS = [
   { id: "foryou", label: "Latest" },
@@ -56,67 +63,35 @@ function buildFeedQuery(tab: Tab, page: number, pin?: string | null): string {
   return `/feed?${params.toString()}`;
 }
 
-function FeedSkeleton() {
-  return (
-    <div style={{ background: "var(--card-surface)", borderRadius: 20, margin: "0 14px 12px", padding: 18, boxShadow: "var(--card-shadow)" }}>
-      <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
-        <div style={{ width: 38, height: 38, borderRadius: "50%", background: "var(--slate-100)" }} />
-        <div style={{ flex: 1 }}>
-          <div style={{ width: "40%", height: 12, borderRadius: 6, background: "var(--slate-100)", marginBottom: 6 }} />
-          <div style={{ width: "60%", height: 10, borderRadius: 6, background: "var(--slate-100)" }} />
-        </div>
-      </div>
-      <div style={{ height: 14, borderRadius: 6, background: "var(--slate-100)", marginBottom: 6 }} />
-      <div style={{ height: 14, borderRadius: 6, background: "var(--slate-100)", width: "80%" }} />
-    </div>
-  );
-}
+// v9 post categories: the 5 collectible categories + Other (posts that don't fit one).
+const POST_CATS = [...CATEGORIES.map((c) => ({ id: c.id as string, label: c.short as string })), { id: "general", label: "Other" }];
 
-function CheckSquare({ on }: { on: boolean }) {
-  return (
-    <span
-      className={cn(
-        "w-6 h-6 rounded-[7px] shrink-0 flex items-center justify-center border-[1.5px] transition-colors",
-        on
-          ? "bg-[var(--stamp-red)] border-[var(--stamp-red)] text-[var(--paper)]"
-          : "border-[var(--border-strong)]"
-      )}
-    >
-      {on && <Check size={15} strokeWidth={3} />}
-    </span>
-  );
-}
-
-function CustomizePopover({
-  user,
-  onSaved,
-  onClose,
-}: {
+/** v9 "Filter feed" sheet: Categories (incl. Other) + Hide marketplace listings. */
+function FeedFilterSheet({ user, onSaved, onClose }: {
   user: AuthUser | null;
   onSaved: (u: AuthUser) => void;
   onClose: () => void;
 }) {
-  // Mirror what the server filters on: no saved selection means every category.
-  const initialCats = user?.feed_prefs?.categories?.length
-    ? user.feed_prefs.categories
-    : CATEGORIES.map((c) => c.id);
-  const [draftCats, setDraftCats] = useState<string[]>(initialCats);
-  // "Remove Listing posts" — checked by default (DF-08)
-  const [draftHide, setDraftHide] = useState(user?.feed_prefs?.hide_listings ?? true);
+  const prefs = user?.feed_prefs as { categories?: string[]; hide_listings?: boolean; other?: boolean } | null | undefined;
+  // No saved selection means every category (what the server filters on).
+  const initial = new Set<string>(prefs?.categories?.length ? prefs.categories : CATEGORIES.map((c) => c.id));
+  if (prefs?.other !== false) initial.add("general");
+  const [cats, setCats] = useState<Set<string>>(initial);
+  const [hide, setHide] = useState(prefs?.hide_listings ?? true);
   const [saving, setSaving] = useState(false);
-
-  const allOn = CATEGORIES.every((c) => draftCats.includes(c.id));
-
-  function toggleCat(id: string) {
-    setDraftCats((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
-  }
+  const allOn = POST_CATS.every((c) => cats.has(c.id));
+  const toggle = (id: string) => setCats((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   async function save() {
     setSaving(true);
     try {
-      const feed_prefs = { categories: draftCats, hide_listings: draftHide };
+      const picked = CATEGORIES.map((c) => c.id as string).filter((id) => cats.has(id));
+      const feed_prefs = {
+        // Every collectible category ticked = no category filter (stored as []).
+        categories: picked.length === CATEGORIES.length ? [] : picked,
+        other: cats.has("general"),
+        hide_listings: hide,
+      };
       const updated = await api.patch<AuthUser>("/users/me", { feed_prefs });
       onSaved(updated ?? ({ ...(user as AuthUser), feed_prefs }));
     } catch (e) {
@@ -127,75 +102,56 @@ function CustomizePopover({
     }
   }
 
+  const lbl: React.CSSProperties = { fontSize: 11, fontWeight: 700, letterSpacing: "0.07em", textTransform: "uppercase", color: "var(--ink-faint)", margin: "16px 0 8px" };
   return (
-    <>
-      <div className="fixed inset-0 z-30" onClick={onClose} />
-      {/* v8 FeedView.jsx:104 — pad '18px 18px 16px', fadeIn 140ms entry. The
-          keyframes live in v8's index.html, not our globals, so they're scoped here. */}
-      <style>{"@keyframes ch-feed-fadein { from { opacity: 0 } to { opacity: 1 } }"}</style>
-      <div
-        className="absolute left-0 z-40 w-[min(320px,100%)] rounded-[20px] border border-[var(--slate-200)] bg-[var(--paper)] shadow-[var(--shadow-4)] px-[18px] pt-[18px] pb-4"
-        style={{ top: "calc(100% + 8px)", animation: "ch-feed-fadein 140ms ease" }}
-      >
-        <div
-          className="font-bold text-[16.5px] text-[var(--ink)]"
-          style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.01em" }}
-        >
-          Customize feed
-        </div>
-        <div className="text-[12.5px] text-[var(--ink-faint)] mt-0.5 mb-3">
-          Pick the categories you want to see.
-        </div>
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label="Filter feed">
+      <div onClick={onClose} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.4)" }} />
+      <div className="relative w-full sm:rounded-[20px]" style={{ maxWidth: 480, maxHeight: "86%", overflowY: "auto", background: "var(--paper)", borderRadius: "20px 20px 0 0", padding: "10px 18px calc(22px + env(safe-area-inset-bottom))", boxShadow: "var(--shadow-4)" }}>
+        <div style={{ width: 36, height: 4, borderRadius: 999, background: "var(--border-strong)", margin: "0 auto 12px" }} />
+        <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 18, color: "var(--ink)" }}>Filter feed</div>
 
-        <div className="flex flex-col gap-0.5">
-          {CATEGORIES.map((c) => {
-            const on = draftCats.includes(c.id);
+        <div style={{ ...lbl, display: "flex", justifyContent: "space-between" }}>
+          <span>Categories</span>
+          <button type="button" onClick={() => setCats(allOn ? new Set() : new Set(POST_CATS.map((c) => c.id)))}
+            style={{ border: 0, background: "none", cursor: "pointer", padding: 0, fontFamily: "var(--font-body)", fontSize: 12, fontWeight: 600, color: "var(--ink-mute)", textTransform: "none", letterSpacing: 0 }}>
+            {allOn ? "Clear all" : "Select all"}
+          </button>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>
+          {POST_CATS.map((c) => {
+            const on = cats.has(c.id);
             return (
-              <button
-                key={c.id}
-                onClick={() => toggleCat(c.id)}
-                /* v8 FeedView.jsx:112-113 — row gap 13, radius 9 */
-                className="flex items-center gap-[13px] w-full text-left rounded-[9px] px-1 py-[9px] cursor-pointer hover:bg-[var(--slate-50)] transition-colors"
-              >
-                <CheckSquare on={on} />
-                <span className="text-[15px] font-medium text-[var(--ink)]">{c.label}</span>
+              <button key={c.id} type="button" onClick={() => toggle(c.id)} aria-pressed={on}
+                style={{ height: 34, padding: "0 8px", borderRadius: 999, cursor: "pointer", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0,
+                  fontFamily: "var(--font-body)", fontSize: 13, fontWeight: on ? 700 : 600,
+                  border: `1px solid ${on ? "var(--ink)" : "var(--border-strong)"}`, background: on ? "var(--ink)" : "var(--paper)", color: on ? "#fff" : "var(--ink-soft)" }}>
+                {c.label}
               </button>
             );
           })}
         </div>
+        <div style={{ fontSize: 11.5, color: "var(--ink-faint)", marginTop: 8 }}>
+          Other = posts that don&rsquo;t fit a category, like rank, meetups and chat. People you follow always show.
+        </div>
 
-        <div className="h-px bg-[var(--border)] mx-1 mt-2.5 mb-1" />
-
-        <button
-          onClick={() => setDraftHide((h) => !h)}
-          className="flex items-center gap-[13px] w-full text-left rounded-[9px] px-1 py-[9px] cursor-pointer hover:bg-[var(--slate-50)] transition-colors"
-        >
-          <CheckSquare on={draftHide} />
-          <span className="flex flex-col gap-px">
-            <span className="text-[15px] font-medium text-[var(--ink)]">Remove Listing posts</span>
-            <span className="text-[11.5px] text-[var(--ink-faint)]">Hide marketplace listings from your feed</span>
+        <div style={lbl}>Show</div>
+        <button type="button" role="checkbox" aria-checked={hide} onClick={() => setHide((h) => !h)}
+          style={{ display: "flex", alignItems: "center", gap: 13, width: "100%", textAlign: "left", border: "none", background: "none", cursor: "pointer", padding: "9px 0" }}>
+          <span style={{ width: 24, height: 24, borderRadius: 7, flexShrink: 0, border: `1.5px solid ${hide ? "var(--stamp-red)" : "var(--border-strong)"}`, background: hide ? "var(--stamp-red)" : "transparent", color: "var(--paper)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            {hide && <Check size={15} strokeWidth={3} />}
+          </span>
+          <span style={{ display: "flex", flexDirection: "column", gap: 2, flex: 1, minWidth: 0 }}>
+            <span style={{ fontSize: 15, fontWeight: 500, lineHeight: 1.3, color: "var(--ink)" }}>Hide marketplace listings</span>
+            <span style={{ fontSize: 11.5, lineHeight: 1.35, color: "var(--ink-faint)" }}>Posts only, no for-sale cards</span>
           </span>
         </button>
 
-        {/* v8 FeedView.jsx:144 — footer buttons gap 9 */}
-        <div className="flex gap-[9px] mt-3.5">
-          <button
-            onClick={() => setDraftCats(allOn ? [] : CATEGORIES.map((c) => c.id))}
-            className="flex-1 py-[11px] rounded-[11px] border border-[var(--border-strong)] bg-[var(--paper)] text-sm font-semibold text-[var(--ink)] cursor-pointer"
-          >
-            {allOn ? "Clear all" : "Select all"}
-          </button>
-          <button
-            onClick={save}
-            // An empty selection would save as "no filter" and show everything.
-            disabled={saving || draftCats.length === 0}
-            className="flex-[1.4] py-[11px] rounded-[11px] bg-[var(--stamp-red)] text-white text-sm font-bold hover:bg-[var(--stamp-red-deep)] transition-colors disabled:opacity-60 cursor-pointer"
-          >
-            {saving ? "Saving…" : "Save"}
-          </button>
-        </div>
+        <button type="button" onClick={save} disabled={saving || cats.size === 0}
+          style={{ width: "100%", marginTop: 14, height: 48, borderRadius: 12, border: "none", background: "var(--stamp-red)", color: "#fff", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 15, cursor: "pointer", opacity: saving || cats.size === 0 ? 0.6 : 1 }}>
+          {saving ? "Saving…" : "Show results"}
+        </button>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -230,9 +186,11 @@ export default function FeedPage() {
   const restoredKeyRef = useRef<string | null>(null);
 
   const hideListings = user?.feed_prefs?.hide_listings ?? true;
-  // Filter pill count: how many prefs differ from the defaults (every category, listings hidden).
+  // Filter pill count: prefs that differ from the defaults (every category incl. Other,
+  // listings hidden).
   const prefCats = user?.feed_prefs?.categories ?? [];
-  const nFilters = (prefCats.length > 0 && prefCats.length < CATEGORIES.length ? 1 : 0) + (hideListings ? 0 : 1);
+  const otherOff = (user?.feed_prefs as { other?: boolean } | null | undefined)?.other === false;
+  const nFilters = ((prefCats.length > 0 && prefCats.length < CATEGORIES.length) || otherOff ? 1 : 0) + (hideListings ? 0 : 1);
 
   // Keep the latest feed state in a ref so the unmount cleanup can snapshot it.
   const stateRef = useRef({ tab, posts, page, hasMore });
@@ -318,21 +276,23 @@ export default function FeedPage() {
     };
   }, []);
 
-  // Side cards (listings + events) load once — they're interspersed, not paginated —
-  // and only after the first page of posts, so they never compete with it.
+  // Side data loads once, after the first page of posts: listings mixed into the grid,
+  // and the suggestion cards' collectors / event / community.
+  const [suggested, setSuggested] = useState<SuggestedUser[]>([]);
+  const [communities, setCommunities] = useState<ApiCommunity[]>([]);
+  // sessionStorage-backed; recs only render after client-side data loads, so no hydration risk.
+  const [dismissed, setDismissed] = useState<Partial<Record<RecKind, true>>>(() => readDismissed());
+  const [now] = useState(() => Date.now());
   const secondaryReady = useSecondaryReady();
   useEffect(() => {
     if (!secondaryReady) return;
-    Promise.all([
-      api.get<{ items: ApiListing[] }>("/listings?limit=4"),
-      api.get<ApiEvent[]>("/events?limit=2"),
-    ])
-      .then(([l, e]) => {
-        setListings(l?.items ?? []);
-        setEvents(e ?? []);
-      })
-      .catch(console.error);
+    api.get<{ items: ApiListing[] }>("/listings?limit=4").then((l) => setListings(l?.items ?? [])).catch(console.error);
+    api.get<ApiEvent[]>("/events?limit=2").then((e) => setEvents(e ?? [])).catch(() => {});
+    api.get<SuggestedUser[] | { items: SuggestedUser[] }>("/users/me/suggested?limit=3")
+      .then((d) => setSuggested(Array.isArray(d) ? d : d?.items ?? [])).catch(() => {});
+    api.get<ApiCommunity[]>("/communities?limit=30").then((c) => setCommunities(c ?? [])).catch(() => {});
   }, [secondaryReady]);
+  const hideRec = (k: RecKind) => setDismissed((d) => { const n = { ...d, [k]: true as const }; writeDismissed(n); return n; });
 
   // Posts reload whenever tab/prefs change (server-side). Skip the fetch for
   // the exact combo we rehydrated from a snapshot (the posts are already there);
@@ -401,132 +361,136 @@ export default function FeedPage() {
     return () => obs.disconnect();
   }, [hasMore, loading]);
 
-  // Build the display stream. "Remove Listing posts" applies on For You (DF-08).
+  // Build the display stream: posts, with listings mixed in every 3rd post unless
+  // "Hide marketplace listings" is on. Following = posts only. Events left the stream.
   const stream = useMemo<StreamItem[]>(() => {
     const base: StreamItem[] = [];
-    let li = 0, ei = 0;
-    // v8 FeedView.jsx:56 — Following keeps listing cards (post ∪ listing); only
-    // events drop out of the Following stream.
-    const showListings = !(tab === "foryou" && hideListings);
-    const showEvents = tab !== "following";
+    let li = 0;
+    const showListings = tab !== "following" && !hideListings;
     for (let i = 0; i < posts.length; i++) {
-      const p = posts[i];
-      // Scorred/official posts render as normal posts (same as any user) —
-      // the AdminCard "release" format is no longer used in the feed.
-      base.push({ t: "post", key: `p-${p.id}`, data: p });
+      base.push({ t: "post", key: `p-${posts[i].id}`, data: posts[i] });
       if (showListings && (i + 1) % 3 === 0 && li < listings.length) {
         base.push({ t: "listing", key: `l-${listings[li].id}`, data: listings[li] });
         li++;
       }
-      if (showEvents && i === 4 && ei < events.length) {
-        base.push({ t: "event", key: `e-${events[ei].id}`, data: events[ei] });
-        ei++;
-      }
     }
     return base;
-  }, [posts, listings, events, tab, hideListings]);
-  let postIdx = 0; // counts posts while rendering the stream (first two get photo priority)
+  }, [posts, listings, tab, hideListings]);
+
+  // Suggestion cards (Latest only): after every 6th tile, each kind once, in this order.
+  const interests = user?.interests ?? [];
+  const suggestCom = communities.find((c) => !c.is_member && !c.is_founder && c.status !== "pending"
+    && (interests.length === 0 || interests.includes(c.category))) ?? null;
+  const upcoming = events.find((e) => new Date(e.starts_at).getTime() > now) ?? null;
+  const recs: RecKind[] = ([
+    suggested.length && !dismissed.people ? "people" : null,
+    upcoming && !dismissed.event ? "event" : null,
+    suggestCom && !dismissed.community ? "community" : null,
+  ] as (RecKind | null)[]).filter((r): r is RecKind => !!r);
+  type Segment = { items: StreamItem[] } | { rec: RecKind };
+  const segments: Segment[] = [];
+  stream.forEach((x, i) => {
+    const last = segments[segments.length - 1];
+    if (last && "items" in last) last.items.push(x); else segments.push({ items: [x] });
+    const slot = Math.floor(i / 6);
+    if (tab === "foryou" && (i + 1) % 6 === 0 && slot < recs.length) segments.push({ rec: recs[slot] });
+  });
+
+  const nCats = prefCats.length || CATEGORIES.length;
 
   return (
     <div className="w-full max-w-[680px] min-h-screen border-r border-[var(--slate-200)] bg-[var(--canvas)]">
         <div className="sticky top-0 z-10 bg-[var(--paper)] border-b border-[var(--slate-200)]" style={{ padding: "12px 16px" }}>
           <HomeTabs />
-          <div className="relative">
-            <div className="flex items-center gap-1.5" style={{ marginTop: 10 }}>
-              {TABS.map((t) => {
-                const on = tab === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    onClick={() => { setTab(t.id); setCustomOpen(false); }}
-                    aria-pressed={on}
-                    className={cn(
-                      // v9 FeedView pill(): 34px, 13.5px, ink when selected ("black = selected").
-                      "h-[34px] px-3.5 shrink-0 rounded-full text-[13.5px] whitespace-nowrap cursor-pointer border transition-colors duration-[130ms]",
-                      on
-                        ? "bg-[var(--ink)] border-[var(--ink)] text-white font-bold"
-                        : "bg-[var(--paper)] border-[var(--border-strong)] text-[var(--ink-soft)] font-semibold",
-                    )}
-                  >
-                    {t.label}
-                  </button>
-                );
-              })}
-              <span className="flex-1" />
-              <button
-                onClick={() => setCustomOpen((o) => !o)}
-                aria-label={`Filter feed${nFilters ? ` · ${nFilters} active` : ""}`}
-                aria-expanded={customOpen}
-                className="h-[34px] px-3 max-[359px]:px-2.5 rounded-full flex items-center gap-1.5 shrink-0 cursor-pointer bg-[var(--paper)] border-[1.5px] border-[var(--ink)] text-[var(--ink)] text-[13.5px] font-bold"
-              >
-                <SlidersHorizontal size={15} strokeWidth={2} />
-                <span className="max-[359px]:hidden">Filter</span>
-                {nFilters > 0 && (
-                  <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--stamp-red)] text-white text-[11px] leading-[18px] text-center">{nFilters}</span>
-                )}
-              </button>
-            </div>
-
-            {customOpen && (
-              <CustomizePopover
-                user={user}
-                onSaved={(u) => { setUser(u); setPrefsVersion((v) => v + 1); }}
-                onClose={() => setCustomOpen(false)}
-              />
-            )}
+          <div className="flex items-center gap-1.5" style={{ marginTop: 10 }}>
+            {TABS.map((t) => {
+              const on = tab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => setTab(t.id)}
+                  aria-pressed={on}
+                  className={cn(
+                    // v9 FeedView pill(): 34px, 13.5px, ink when selected ("black = selected").
+                    "h-[34px] px-3.5 shrink-0 rounded-full text-[13.5px] whitespace-nowrap cursor-pointer border transition-colors duration-[130ms]",
+                    on
+                      ? "bg-[var(--ink)] border-[var(--ink)] text-white font-bold"
+                      : "bg-[var(--paper)] border-[var(--border-strong)] text-[var(--ink-soft)] font-semibold",
+                  )}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
+            <span className="flex-1" />
+            <button
+              onClick={() => setCustomOpen(true)}
+              aria-label={`Filter feed${nFilters ? ` · ${nFilters} active` : ""}`}
+              className="h-[34px] px-3 max-[359px]:px-2.5 rounded-full flex items-center gap-1.5 shrink-0 cursor-pointer bg-[var(--paper)] border-[1.5px] border-[var(--ink)] text-[var(--ink)] text-[13.5px] font-bold"
+            >
+              <SlidersHorizontal size={15} strokeWidth={2} />
+              <span className="max-[359px]:hidden">Filter</span>
+              {nFilters > 0 && (
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--stamp-red)] text-white text-[11px] leading-[18px] text-center">{nFilters}</span>
+              )}
+            </button>
           </div>
         </div>
 
+        {customOpen && (
+          <FeedFilterSheet
+            user={user}
+            onSaved={(u) => { setUser(u); setPrefsVersion((v) => v + 1); }}
+            onClose={() => setCustomOpen(false)}
+          />
+        )}
+
         <div style={{ paddingTop: 8 }}>
-        {loading
-          ? Array.from({ length: 5 }).map((_, i) => <FeedSkeleton key={i} />)
-          : stream.length === 0
-            ? <div style={{ padding: "52px 24px", textAlign: "center" }}>
-                <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 17, color: "var(--ink)" }}>
-                  {tab === "following" ? "Nothing from your follows yet" : "Nothing to show here"}
+          {loading ? (
+            <div style={{ display: "flex", gap: 8, padding: "0 8px" }}>
+              {[0, 1].map((c) => (
+                <div key={c} style={{ flex: 1, display: "flex", flexDirection: "column", gap: 8 }}>
+                  {[0, 1, 2].map((i) => <div key={i} style={{ borderRadius: 12, background: "var(--slate-100)", aspectRatio: (c + i) % 2 ? "3/4" : "4/5" }} />)}
                 </div>
-                <div style={{ fontSize: 13.5, color: "var(--ink-faint)", marginTop: 5 }}>
-                  {tab === "following"
-                    ? "Posts from people you follow will show here."
-                    : "Check back soon."}
-                </div>
-              </div>
-            : stream.map((x) => {
-                if (x.t === "post") {
-                  // The first two posts' photos are what the screen opens on — fetch them
-                  // ahead of everything else; the rest stay lazy.
-                  const priority = postIdx++ < 2;
-                  // Share-to-Feed "showcase" posts carry ref_listing → the v8
-                  // listing-share card; everything else stays a PostCard.
-                  return x.data.ref_listing
-                    ? <SharedListingCard key={x.key} post={x.data} showFollow />
-                    : <PostCard key={x.key} post={x.data} showFollow priority={priority} />;
-                }
-                if (x.t === "listing") return <ListingFeedCard key={x.key} listing={x.data} />;
-                if (x.t === "event") return <FeedEventCard key={x.key} event={x.data} />;
-                return null;
-              })}
+              ))}
+            </div>
+          ) : stream.length === 0 && tab !== "following" ? (
+            <div style={{ padding: "52px 24px", textAlign: "center" }}>
+              <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 17, color: "var(--ink)" }}>Nothing to show here</div>
+              <div style={{ fontSize: 13.5, color: "var(--ink-faint)", marginTop: 5 }}>Check back soon.</div>
+            </div>
+          ) : (
+            segments.map((sg, si) => "rec" in sg
+              ? <SuggestionCard key={`r-${sg.rec}`} kind={sg.rec} users={suggested} event={upcoming} community={suggestCom} onHide={() => hideRec(sg.rec)} />
+              : <FeedGrid key={`g-${si}`} items={sg.items} />)
+          )}
         </div>
+
+        {/* v9: Following with fewer than 3 posts → suggested collectors to follow. */}
+        {!loading && tab === "following" && stream.length < 3 && (
+          <div style={{ background: "var(--card-surface)", borderRadius: 16, margin: `${stream.length ? 0 : 6}px 8px 8px`, padding: "14px 14px", boxShadow: "var(--card-shadow)" }}>
+            <div style={{ textAlign: "center", padding: "4px 0 12px" }}>
+              <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 16, color: "var(--ink)" }}>
+                {stream.length ? "That’s everyone you follow" : "Follow collectors to see their posts here"}
+              </div>
+              <div style={{ fontSize: 12.5, color: "var(--ink-faint)", marginTop: 4 }}>Suggested from your categories</div>
+            </div>
+            {suggested.length > 0 && <PeopleRow users={suggested} />}
+          </div>
+        )}
 
         {/* Infinite-scroll sentinel + loading state */}
         {!loading && hasMore && (
-          <div ref={sentinelRef}>
-            {loadingMore && <FeedSkeleton />}
+          <div ref={sentinelRef} style={{ minHeight: 1 }}>
+            {loadingMore && <div style={{ padding: "16px", textAlign: "center", color: "var(--ink-faint)", fontSize: 12 }}>Loading…</div>}
           </div>
         )}
 
         {!loading && !hasMore && stream.length > 0 && (
           <div style={{ padding: "24px 16px 40px", textAlign: "center", color: "var(--slate-400)", fontSize: 12, letterSpacing: "0.02em" }}>
             You&rsquo;re all caught up
-            {/* v8 FeedView.jsx:180 — For You only; N = the Customize-feed CATEGORY
-                selection (feed_prefs), falling back to every category when unset.
-                Not user.interests, and the noun is "categories". */}
-            {tab === "foryou"
-              ? (() => {
-                  const n = user?.feed_prefs?.categories?.length || CATEGORIES.length;
-                  return ` · tuned to ${n} ${n === 1 ? "category" : "categories"}`;
-                })()
-              : ""}
+            {/* v9 FeedView: "· N categories" (dropped "tuned to"), not on Following. */}
+            {tab !== "following" ? ` · ${nCats} ${nCats === 1 ? "category" : "categories"}` : ""}
           </div>
         )}
     </div>
