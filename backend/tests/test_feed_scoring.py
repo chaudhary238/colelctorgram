@@ -165,7 +165,9 @@ async def test_customize_categories_filter_for_you_only(client):
 
 
 @pytest.mark.asyncio
-async def test_followed_authors_bypass_the_customize_filter(client):
+async def test_followed_authors_obey_the_filter_but_show_in_following(client):
+    """Founder 2026-12-21: Latest/Hot apply the category filter to people you follow
+    too; the Following tab shows all of their posts."""
     friend = await signup_verified(client, "bypassfriend")
     stranger = await signup_verified(client, "bypassstranger")
     viewer = await signup_verified(client, "bypassviewer")
@@ -178,8 +180,10 @@ async def test_followed_authors_bypass_the_customize_filter(client):
     stranger_post = await _post(client, stranger["headers"], "diecast")
 
     ids = await _foryou(client, viewer["headers"])
-    assert followed_post in ids
+    assert followed_post not in ids
     assert stranger_post not in ids
+    r = await client.get("/v1/feed?sort=latest&following_only=true", headers=viewer["headers"])
+    assert followed_post in [p["id"] for p in r.json()["items"]]
 
 
 @pytest.mark.asyncio
@@ -256,3 +260,51 @@ async def test_owner_edits_text_photos_and_tag(client):
     cid = card.json()["id"]
     assert (await client.patch(f"/v1/posts/{cid}", headers=author["headers"], json={"body": "new caption"})).status_code == 200
     assert (await client.patch(f"/v1/posts/{cid}", headers=author["headers"], json={"images": ["https://media.scorred.com/b.jpg"]})).status_code == 422
+
+
+# ── Latest ranking (founder 2026-12-21) — services/feed_rank ───────────────────
+from app.services.feed_rank import rank_latest  # noqa: E402
+
+_NOW = datetime(2026, 12, 21, 12, tzinfo=timezone.utc)
+
+
+def _p(hours_ago: float, cat: str | None):
+    t = _NOW - timedelta(hours=hours_ago)
+    return SimpleNamespace(id=uuid.uuid4(), created_at=t, cats=[cat] if cat else [])
+
+
+def _rank(posts, **kw):
+    return rank_latest(posts, score=lambda p: p.created_at.timestamp() / 3600,
+                       real_categories=lambda p: p.cats, now=_NOW, **kw)
+
+
+def test_chosen_categories_lead_and_other_gets_one_slot_in_four():
+    figs = [_p(h, "figures") for h in (5, 6, 7, 8, 9, 10)]
+    others = [_p(h, None) for h in (0.5, 1, 1.5)]          # newer than every figure post
+    out = _rank(figs + others)
+    kinds = ["O" if not p.cats else "F" for p in out]
+    assert kinds[:8] == ["F", "F", "F", "O", "F", "F", "F", "O"]
+
+
+def test_no_chosen_post_in_24h_means_plain_time_order():
+    figs = [_p(30, "figures"), _p(40, "figures")]
+    others = [_p(h, None) for h in (1, 2, 3, 4, 5)]
+    out = _rank(figs + others)
+    assert [p.created_at for p in out] == sorted((p.created_at for p in figs + others), reverse=True)
+
+
+def test_seen_posts_drop_below_unseen_ones():
+    a, b, c = _p(1, "figures"), _p(2, "figures"), _p(3, "figures")
+    out = _rank([a, b, c], seen={a.id, b.id})
+    assert out[0] is c
+
+
+def test_seed_shuffles_within_a_window_never_across_and_is_stable():
+    near = [_p(0.1 * i, "figures") for i in range(1, 9)]    # all within one 3h window
+    old = _p(30, "figures")
+    orders = {tuple(p.id for p in _rank(near + [old], seed=s)) for s in ("a", "b", "c", "d")}
+    assert len(orders) > 1                                  # different visits, different order
+    for s in ("a", "b"):
+        r1, r2 = _rank(near + [old], seed=s), _rank(near + [old], seed=s)
+        assert [p.id for p in r1] == [p.id for p in r2]     # same seed → same order (paging)
+        assert r1[-1] is old                                # never jumps over newer windows

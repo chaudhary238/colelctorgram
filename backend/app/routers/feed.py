@@ -19,6 +19,7 @@ from app.models.item import Item, ItemPhoto
 from app.models.catalogue import Catalogue
 from app.routers.posts import _iso_fields
 from app.services import feed_cache
+from app.services.feed_rank import parse_seen, rank_latest
 from app.services.blocks import blocked_user_ids
 from app.services.social import likers_preview
 
@@ -110,6 +111,8 @@ async def get_feed(
     sort: str = Query("foryou", pattern="^(foryou|latest|top)$"),
     following_only: bool = False,
     pin: Optional[uuid.UUID] = None,
+    seed: Optional[str] = Query(None, max_length=40),
+    seen: Optional[str] = Query(None, max_length=60 * 37),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -175,19 +178,13 @@ async def get_feed(
     if blocked:
         posts = [p for p in posts if p.user_id not in blocked]
 
-    # For You honours Customize-feed categories: category-tagged posts outside the
-    # selection drop; untagged posts (and a no-op full selection) pass through (DF-11).
-    # Followed authors bypass it — following someone outranks a topic filter (2026-11-01).
-    # v9 Home: the "Filter feed" sheet applies to Latest (sort=foryou) AND Hot (sort=top);
-    # Following (following_only) ignores it. Untagged posts always pass: v9's "Other"
-    # option was removed (founder QA 2026-12-21), so a saved `other: false` is ignored.
+    # The Filter feed categories apply to Latest (sort=foryou) and Hot (sort=top):
+    # category-tagged posts outside the selection drop, untagged posts always pass (v9's
+    # "Other" option was removed, so a saved `other: false` is ignored). Founder
+    # 2026-12-21: followed authors obey the filter too — the Following tab is where all
+    # of their posts show (it ignores the filter).
     if sort in ("foryou", "top") and not following_only and pref_cats:
-        posts = [
-            p for p in posts
-            if str(p.user_id) in followed_ids
-            or not _real(p)
-            or bool(set(_real(p)) & pref_cats)
-        ]
+        posts = [p for p in posts if not _real(p) or bool(set(_real(p)) & pref_cats)]
 
     if sort == "latest":
         scored = sorted(posts, key=lambda p: p.created_at, reverse=True)
@@ -198,12 +195,17 @@ async def get_feed(
             reverse=True,
         )
     else:
+        # Latest (founder 2026-12-21): chosen categories lead with "Other" capped at 1 in
+        # 4, unseen posts first, and a per-visit seeded shuffle — see services/feed_rank.
         viewer_id = str(current_user.id) if current_user else ""
         engagement = await _recent_engagement(db)
-        scored = sorted(
+        scored = rank_latest(
             posts,
-            key=lambda p: _score(p, interests, followed_ids, viewer_id, engagement.get(p.id, 0)),
-            reverse=True,
+            score=lambda p: _score(p, interests, followed_ids, viewer_id, engagement.get(p.id, 0)),
+            real_categories=_real,
+            now=datetime.now(timezone.utc),
+            seen=parse_seen(seen),
+            seed=seed or "",
         )
     start = (page - 1) * limit
     page_posts = scored[start: start + limit]

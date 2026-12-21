@@ -36,6 +36,7 @@ import { ADD_CATEGORIES } from "@/lib/catalog";
 import {
   MAX_SNAPSHOT_POSTS, clearJustPosted, readFeedSnapshot, readJustPosted, writeFeedSnapshot,
 } from "@/lib/feedSnapshot";
+import { currentFeedVisit, rememberSeen, startFeedVisit, type FeedVisit } from "@/lib/feedFreshness";
 import { onFollowChange } from "@/lib/followSync";
 import { markPrimaryReady, useSecondaryReady } from "@/lib/loadOrder";
 
@@ -55,11 +56,17 @@ const CATEGORIES = ADD_CATEGORIES;
 
 const PAGE_SIZE = 20;
 
-function buildFeedQuery(tab: Tab, page: number, pin?: string | null): string {
+function buildFeedQuery(tab: Tab, page: number, pin?: string | null, visit?: FeedVisit | null): string {
   const params = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
   params.set("sort", tab === "foryou" ? "foryou" : tab === "hot" ? "top" : "latest");
   if (tab === "following") params.set("following_only", "true");
   if (pin) params.set("pin", pin);
+  // Latest only (founder 2026-12-21): the visit's shuffle seed and the posts seen last
+  // time, so a refresh or reopen opens on something new (lib/feedFreshness).
+  if (tab === "foryou" && visit) {
+    params.set("seed", visit.seed);
+    if (visit.seen.length) params.set("seen", visit.seen.join(","));
+  }
   return `/feed?${params.toString()}`;
 }
 
@@ -186,11 +193,10 @@ export default function FeedPage() {
   const restoredKeyRef = useRef<string | null>(null);
 
   const hideListings = user?.feed_prefs?.hide_listings ?? true;
-  // Filter pill count: prefs that differ from the defaults (every category incl. Other,
-  // listings hidden).
+  // Filter pill count: prefs that differ from the defaults (every category, listings
+  // hidden). A saved `other: false` no longer filters anything, so it doesn't count.
   const prefCats = user?.feed_prefs?.categories ?? [];
-  const otherOff = (user?.feed_prefs as { other?: boolean } | null | undefined)?.other === false;
-  const nFilters = ((prefCats.length > 0 && prefCats.length < CATEGORIES.length) || otherOff ? 1 : 0) + (hideListings ? 0 : 1);
+  const nFilters = (prefCats.length > 0 && prefCats.length < CATEGORIES.length ? 1 : 0) + (hideListings ? 0 : 1);
 
   // Keep the latest feed state in a ref so the unmount cleanup can snapshot it.
   const stateRef = useRef({ tab, posts, page, hasMore });
@@ -305,11 +311,13 @@ export default function FeedPage() {
     setPosts([]);
     setPage(1);
     setHasMore(true);
-    api.get<{ items: ApiPost[] }>(buildFeedQuery(tab, 1, readJustPosted()))
+    const visit = tab === "foryou" ? startFeedVisit() : null;
+    api.get<{ items: ApiPost[] }>(buildFeedQuery(tab, 1, readJustPosted(), visit))
       .then((d) => {
         if (cancelled) return;
         clearJustPosted();
         const items = d?.items ?? [];
+        if (visit) rememberSeen(items.map((p) => p.id));
         setPosts(items);
         // >= because a pinned post makes page 1 one longer than PAGE_SIZE.
         setHasMore(items.length >= PAGE_SIZE);
@@ -330,7 +338,7 @@ export default function FeedPage() {
     setLoadingMore(true);
     const next = page + 1;
     try {
-      const d = await api.get<{ items: ApiPost[] }>(buildFeedQuery(tab, next));
+      const d = await api.get<{ items: ApiPost[] }>(buildFeedQuery(tab, next, null, tab === "foryou" ? currentFeedVisit() : null));
       const items = d?.items ?? [];
       // A pinned post can recur at its normal rank on a later page.
       setPosts((prev) => {
