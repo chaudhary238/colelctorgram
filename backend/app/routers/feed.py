@@ -179,15 +179,14 @@ async def get_feed(
     # selection drop; untagged posts (and a no-op full selection) pass through (DF-11).
     # Followed authors bypass it — following someone outranks a topic filter (2026-11-01).
     # v9 Home: the "Filter feed" sheet applies to Latest (sort=foryou) AND Hot (sort=top);
-    # Following (following_only) ignores it. `other: false` drops untagged posts — v9's
-    # "Other" category option; prefs saved before v9 have no key and keep them.
-    show_other = prefs.get("other", True) is not False
-    if sort in ("foryou", "top") and not following_only and (pref_cats or not show_other):
+    # Following (following_only) ignores it. Untagged posts always pass: v9's "Other"
+    # option was removed (founder QA 2026-12-21), so a saved `other: false` is ignored.
+    if sort in ("foryou", "top") and not following_only and pref_cats:
         posts = [
             p for p in posts
             if str(p.user_id) in followed_ids
-            or (bool(set(_real(p)) & pref_cats) if _real(p) else show_other)
-            or (_real(p) and not pref_cats)
+            or not _real(p)
+            or bool(set(_real(p)) & pref_cats)
         ]
 
     if sort == "latest":
@@ -430,6 +429,7 @@ def _post_dict(p: Post, author: Optional[User], is_liked: bool, is_saved: bool, 
         # posts (null on ordinary posts; prices in paise).
         "ref_listing": ref_listing,
         "share_card": p.share_card,
+        "edited_at": p.edited_at.isoformat() if p.edited_at else None,
         **_iso_fields(p),
         "review_rating": p.review_rating,
         "poll_options": p.poll_options,

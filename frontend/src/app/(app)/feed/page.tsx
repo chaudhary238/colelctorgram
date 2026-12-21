@@ -63,8 +63,10 @@ function buildFeedQuery(tab: Tab, page: number, pin?: string | null): string {
   return `/feed?${params.toString()}`;
 }
 
-// v9 post categories: the 5 collectible categories + Other (posts that don't fit one).
-const POST_CATS = [...CATEGORIES.map((c) => ({ id: c.id as string, label: c.short as string })), { id: "general", label: "Other" }];
+// The 5 collectible categories. Founder QA 2026-12-21: v9's "Other" chip is gone —
+// posts without a category (chat, rank cards, meetups) always show in Latest and Hot,
+// and this filter only narrows the tagged ones.
+const POST_CATS = CATEGORIES.map((c) => ({ id: c.id as string, label: c.short as string }));
 
 /** v9 "Filter feed" sheet: Categories (incl. Other) + Hide marketplace listings. */
 function FeedFilterSheet({ user, onSaved, onClose }: {
@@ -75,7 +77,6 @@ function FeedFilterSheet({ user, onSaved, onClose }: {
   const prefs = user?.feed_prefs as { categories?: string[]; hide_listings?: boolean; other?: boolean } | null | undefined;
   // No saved selection means every category (what the server filters on).
   const initial = new Set<string>(prefs?.categories?.length ? prefs.categories : CATEGORIES.map((c) => c.id));
-  if (prefs?.other !== false) initial.add("general");
   const [cats, setCats] = useState<Set<string>>(initial);
   const [hide, setHide] = useState(prefs?.hide_listings ?? true);
   const [saving, setSaving] = useState(false);
@@ -89,7 +90,6 @@ function FeedFilterSheet({ user, onSaved, onClose }: {
       const feed_prefs = {
         // Every collectible category ticked = no category filter (stored as []).
         categories: picked.length === CATEGORIES.length ? [] : picked,
-        other: cats.has("general"),
         hide_listings: hide,
       };
       const updated = await api.patch<AuthUser>("/users/me", { feed_prefs });
@@ -131,7 +131,7 @@ function FeedFilterSheet({ user, onSaved, onClose }: {
           })}
         </div>
         <div style={{ fontSize: 11.5, color: "var(--ink-faint)", marginTop: 8 }}>
-          Other = posts that don&rsquo;t fit a category, like rank, meetups and chat. People you follow always show.
+          Posts without a category, like chat and rank cards, always show. So do people you follow.
         </div>
 
         <div style={lbl}>Show</div>

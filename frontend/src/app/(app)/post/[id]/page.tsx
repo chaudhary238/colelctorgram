@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Heart, MessageCircle, Share2, Bookmark, Flag } from "lucide-react";
+import { Heart, MessageCircle, Share2, Bookmark, Flag, Pencil } from "lucide-react";
 import { api } from "@/lib/api";
 import { ApiPost, ActionBtn, AuthorLine, OfficialLinkButton, PollBlock, CommentThread, ISOCard, PostImages, refTone } from "@/components/cards";
+import { EditPostSheet } from "@/components/EditPostSheet";
 import { splitOfficialLink } from "@/lib/utils";
 import { DetailHeader } from "@/components/DetailHeader";
 import { ReportSheet } from "@/components/ReportSheet";
@@ -45,6 +46,7 @@ export default function PostDetailPage() {
   const [likeBusy, setLikeBusy] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
   const [reporting, setReporting] = useState(false); // W-48
+  const [editing, setEditing] = useState(false);
   // DV8 §2#2 — share opens the branded ShareSheet (v8 Overlays.jsx:716), replacing
   // the old direct navigator.share / silent-clipboard handler.
   const [sharing, setSharing] = useState(false);
@@ -122,7 +124,16 @@ export default function PostDetailPage() {
       <DetailHeader
         fallback="/feed"
         title={post.type === "iso" ? "Wanted" : "Post"}
-        trailing={user?.id !== post.user_id && (
+        trailing={user?.id === post.user_id ? (
+          /* Founder QA 2026-12-21 — the owner can fix text, photos or the tagged item. */
+          <button
+            onClick={() => setEditing(true)}
+            aria-label="Edit post"
+            style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 36, height: 36, borderRadius: 10, background: "none", border: "none", cursor: "pointer", color: "var(--ink-mute)" }}
+          >
+            <Pencil size={17} />
+          </button>
+        ) : (
           /* W-48 — report entry point on post detail */
           <button
             onClick={() => setReporting(true)}
@@ -133,6 +144,9 @@ export default function PostDetailPage() {
           </button>
         )}
       />
+      {editing && (
+        <EditPostSheet post={post} onClose={() => setEditing(false)} onSaved={(e) => setPost((p) => (p ? { ...p, ...e } : p))} />
+      )}
       {reporting && (
         <ReportSheet targetType="post" targetId={post.id} title="Report post" onClose={() => setReporting(false)} />
       )}

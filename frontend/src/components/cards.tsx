@@ -21,6 +21,7 @@ import {
 } from "@/components/ui";
 import { FeedBadge, fireToast, goldFrameRing, hasGoldFrame, type FeedBadgeT } from "@/components/gamification";
 import { formatTime12FromDate } from "@/components/CityField";
+import { EditPostSheet, type PostEdits } from "@/components/EditPostSheet";
 
 /* ── API response shapes ────────────────────────────────────────── */
 
@@ -87,6 +88,8 @@ export interface ApiPost {
   ref_sku?: string | null;
   ref_sku_title?: string | null;
   ref_sku_brand?: string | null;
+  /** Set when the owner edited the post (founder QA 2026-12-21) — shows "Edited". */
+  edited_at?: string | null;
 }
 
 export interface ApiPostRef {
@@ -556,7 +559,7 @@ export function AuthorLine({ post, showFollow, authorRole, reserveRight = 0 }: {
         </div>
         {/* v8 Cards.jsx:44 — community attribution sits between handle and time */}
         <div style={{ fontSize: 12, color: "var(--slate-400)", marginTop: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          @{post.handle}{post.community_name ? ` · ${post.community_name}` : ""} · {timeAgo(post.created_at)}
+          @{post.handle}{post.community_name ? ` · ${post.community_name}` : ""} · {timeAgo(post.created_at)}{post.edited_at ? " · Edited" : ""}
         </div>
       </div>
     </div>
@@ -1110,7 +1113,18 @@ function PostCarousel({ images, priority = false }: { images: string[]; priority
 }
 
 /* ── Post card ───────────────────────────────────────────────────── */
-export function PostCard({ post, showFollow = false, authorRole = null, canModerate = false, onRemove, priority = false }: {
+/** Lays an owner's edit over the post so it shows at once (founder QA 2026-12-21).
+    The edit is kept per post object: a fresh post from the parent (a refetch, which
+    already carries the edit) replaces it. */
+export function PostCard(props: Parameters<typeof PostCardView>[0]) {
+  const [edit, setEdit] = useState<{ of: ApiPost; e: PostEdits } | null>(null);
+  const post = edit && edit.of === props.post ? { ...props.post, ...edit.e } : props.post;
+  return <PostCardView {...props} post={post} onEdited={(e) => setEdit((cur) => ({ of: props.post, e: { ...(cur?.of === props.post ? cur.e : {}), ...e } }))} />;
+}
+
+function PostCardView({ post, showFollow = false, authorRole = null, canModerate = false, onRemove, priority = false, onEdited }: {
+  /** Merges an owner edit into the card (set by PostCard). */
+  onEdited?: (edits: PostEdits) => void;
   post: ApiPost;
   showFollow?: boolean;
   /** Feed's first posts: their photos load eagerly at high priority (lib/loadOrder note). */
@@ -1137,13 +1151,14 @@ export function PostCard({ post, showFollow = false, authorRole = null, canModer
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [removeReason, setRemoveReason] = useState("");
 
-  // Own-post kebab (v8 Cards.jsx:88-99) — Delete ONLY. v8 also carries edit
-  // scaffolding, but it's unreachable there and founder-scoped OUT of this drop.
+  // Own-post kebab (v8 Cards.jsx:88-99) — Edit + Delete. Edit was scoped out of v8;
+  // founder QA 2026-12-21 added it (text, photos, tagged item).
   // Same own-check as AuthorLine's follow gate (user context vs post.user_id).
   const { user } = useUser();
   const isOwn = !!user && user.id === post.user_id;
   const [postMenuOpen, setPostMenuOpen] = useState(false);
   const [confirmDeletePost, setConfirmDeletePost] = useState(false);
+  const [editingPost, setEditingPost] = useState(false);
   // Deleted locally after a confirmed DELETE — feed lists don't re-fetch, the
   // card just vanishes (the server hard-deletes + invalidates the feed cache).
   const [deleted, setDeleted] = useState(false);
@@ -1262,6 +1277,11 @@ export function PostCard({ post, showFollow = false, authorRole = null, canModer
               </button>
               {postMenuOpen && (
                 <div style={{ position: "absolute", top: "calc(100% + 4px)", right: 0, zIndex: 30, background: "var(--paper)", border: "1px solid var(--border-strong)", borderRadius: 11, boxShadow: "0 4px 18px rgba(0,0,0,0.13)", overflow: "hidden", minWidth: 120 }}>
+                  {onEdited && (
+                    <button onClick={() => { setEditingPost(true); setPostMenuOpen(false); }} style={{ width: "100%", display: "flex", alignItems: "center", gap: 8, padding: "10px 14px", background: "none", border: "none", borderBottom: "1px solid var(--border)", cursor: "pointer", fontFamily: "var(--font-body)", fontSize: 13.5, color: "var(--ink)", textAlign: "left" }}>
+                      <Pencil size={14} />Edit
+                    </button>
+                  )}
                   <button onClick={() => { setConfirmDeletePost(true); setPostMenuOpen(false); }} style={{ width: "100%", display: "flex", alignItems: "center", gap: 8, padding: "10px 14px", background: "none", border: "none", cursor: "pointer", fontFamily: "var(--font-body)", fontSize: 13.5, color: "var(--stamp-red-ink)", textAlign: "left" }}>
                     <Trash2 size={14} />Delete
                   </button>
@@ -1399,6 +1419,10 @@ export function PostCard({ post, showFollow = false, authorRole = null, canModer
             </button>
           </div>
         </div>
+      )}
+
+      {editingPost && onEdited && (
+        <EditPostSheet post={post} onClose={() => setEditingPost(false)} onSaved={onEdited} />
       )}
 
       {/* v8 Cards.jsx:197-205 — inline own-post delete confirm; stays open on a

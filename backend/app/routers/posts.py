@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -367,6 +368,7 @@ async def get_post(
         "author_role": author_role,
         "ref_listing": ref_listing,
         "share_card": post.share_card,
+        "edited_at": post.edited_at.isoformat() if post.edited_at else None,
         "likes_count": post.likes_count,
         "comments_count": post.comments_count,
         "saves_count": post.saves_count,
@@ -405,6 +407,9 @@ class EditPostBody(BaseModel):
     Deliberately NOT editable: type (cards render per-type), community targets
     (routing has its own mod-approval flow), poll_options (votes are locked to
     option indices), ref_item_id/ref_listing_id (provenance chips).
+    Founder QA 2026-12-21: the tagged database item (ref_sku) IS editable now, so a
+    wrong tag can be fixed or removed (a review must keep one). Share-card posts keep
+    their card: only the caption changes.
     """
     body: Optional[str] = None
     title: Optional[str] = None
@@ -417,6 +422,7 @@ class EditPostBody(BaseModel):
     iso_budget: Optional[int] = None
     iso_condition: Optional[str] = None
     iso_city: Optional[str] = None
+    ref_sku: Optional[str] = None
 
 
 @router.patch("/{post_id}")
@@ -434,6 +440,17 @@ async def edit_post(
         raise HTTPException(status_code=403, detail="Not your post")
 
     fields = body.model_dump(exclude_unset=True)
+    if post.share_card and set(fields) - {"body", "title", "tags"}:
+        raise HTTPException(status_code=422, detail="Only the caption of a share card can be edited")
+    if "ref_sku" in fields:
+        sku = (fields["ref_sku"] or "").strip() or None
+        if sku and not (await db.execute(
+            select(Catalogue.sku).where(Catalogue.sku == sku, Catalogue.status != "removed")
+        )).scalar_one_or_none():
+            raise HTTPException(status_code=404, detail="Database item not found")
+        if post.type == "review" and not sku:
+            raise HTTPException(status_code=422, detail="A review must stay tagged to a database item")
+        fields["ref_sku"] = sku
     # Photo-required types keep their invariant from create (ISO/review need ≥1 photo)
     if "images" in fields and post.type in ("iso", "review") and not fields["images"]:
         raise HTTPException(status_code=422, detail=f"A {post.type} post needs at least one photo")
@@ -445,9 +462,10 @@ async def edit_post(
         post.categories, post.category = cats, post_categories.primary(cats)
     for key, value in fields.items():
         setattr(post, key, value)
+    post.edited_at = datetime.now(timezone.utc)
     await db.flush()
     feed_cache.invalidate()
-    return {"id": str(post.id), "updated_at": post.updated_at.isoformat()}
+    return {"id": str(post.id), "updated_at": post.updated_at.isoformat(), "edited_at": post.edited_at.isoformat()}
 
 
 @router.delete("/{post_id}", status_code=204)

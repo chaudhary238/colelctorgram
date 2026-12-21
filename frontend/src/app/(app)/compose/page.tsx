@@ -18,16 +18,17 @@
 import { cdnImg } from "@/lib/cdn";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { X, ArrowLeft, Check, Camera, PlusCircle, Star, ChevronDown, ChevronRight, Tag, Search, Pencil } from "lucide-react";
+import { X, ArrowLeft, Check, Camera, PlusCircle, Star, ChevronDown, ChevronRight, Tag, Pencil } from "lucide-react";
 import { api } from "@/lib/api";
 import { uploadImage } from "@/lib/image";
 import { track } from "@/lib/analytics";
-import { ApiCommunity, refTone } from "@/components/cards";
+import { ApiCommunity } from "@/components/cards";
 import { useUser } from "@/lib/auth-context";
-import { Avatar, Button, ProductPhoto, Segmented, SectionLabel } from "@/components/ui";
+import { Avatar, Segmented, SectionLabel } from "@/components/ui";
 import { fireToast } from "@/components/gamification";
 import { ADD_CATEGORIES } from "@/lib/catalog";
 import { invalidateFeedSnapshot, markJustPosted } from "@/lib/feedSnapshot";
+import { ItemTagPicker, TaggedItemCard, type CatalogueHit } from "@/components/ItemTagPicker";
 
 type ComposeType = "post" | "iso" | "poll" | "review";
 
@@ -52,13 +53,7 @@ const CONDITIONS = [
 
 
 
-// design_v8 — "Tag item": link a post to a catalogue entry. Same /catalogue/search
-// endpoint (and hit shape) the add-item SearchStep uses.
-interface CatalogueHit {
-  sku: string; title: string; brand: string; category?: string;
-  thumbnail_url?: string | null;
-  pending?: boolean; is_verified?: boolean;
-}
+// design_v8 — "Tag item": the picker + hit type live in components/ItemTagPicker.
 
 function StarPicker({ value, onChange }: { value: number; onChange: (n: number) => void }) {
   return (
@@ -217,10 +212,6 @@ function ComposePage() {
   // backend 422s a review without ref_sku), optional everywhere else.
   const [refItem, setRefItem] = useState<CatalogueHit | null>(null);
   const [showItem, setShowItem] = useState(false);
-  const [itemQ, setItemQ] = useState("");
-  const [itemHits, setItemHits] = useState<CatalogueHit[]>([]);
-  const [itemLoading, setItemLoading] = useState(false);
-  const itemDeb = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Hashtag suggestion pool (founder request beyond v8) — curated feed tags merged
   // with real trending hashtags, fetched once and cached in state. Terms are
@@ -255,27 +246,9 @@ function ComposePage() {
       .slice(0, 6);
   }, [tagInput, tagPool, tags]);
 
-  // Debounced catalogue search — same call/params as /add/catalogue's SearchStep
-  // (280ms, min 3 chars), trimmed to the top 6 per design_v8.
-  useEffect(() => {
-    if (itemDeb.current) clearTimeout(itemDeb.current);
-    const query = itemQ.trim();
-    itemDeb.current = setTimeout(async () => {
-      if (query.length < 3) { setItemHits([]); setItemLoading(false); return; }
-      setItemLoading(true);
-      try {
-        const data = await api.get<{ hits: CatalogueHit[] }>(`/catalogue/search?q=${encodeURIComponent(query)}`);
-        setItemHits(data.hits.slice(0, 6));
-      } catch { setItemHits([]); } finally { setItemLoading(false); }
-    }, 280);
-    return () => { if (itemDeb.current) clearTimeout(itemDeb.current); };
-  }, [itemQ]);
-
   function pickItem(h: CatalogueHit) {
     setRefItem(h);
     setShowItem(false);
-    setItemQ("");
-    setItemHits([]);
     // v8: an ISO adopts the tagged item's title, and the entry's category joins the
     // post's categories (only if it maps onto the app's category set). The headline
     // field IS the "what are you looking for" (founder 2026-09-06) — fill if empty.
@@ -617,67 +590,9 @@ function ComposePage() {
           </span>
         </div>
 
-        {/* tagged item — picked state (42px catalogue thumb per v8) */}
-        {refItem && (
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 8, padding: 9, borderRadius: 12, border: "1px solid var(--border-strong)", background: "var(--paper-soft)" }}>
-            <div style={{ width: 42, height: 42, flexShrink: 0 }}>
-              <ProductPhoto tone={refTone(refItem.sku)} src={refItem.thumbnail_url} ratio="1/1" rounded={9} />
-            </div>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase", color: "var(--ink-faint)" }}>Tagged from DB</div>
-              <div style={{ fontSize: 13.5, fontWeight: 600, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{refItem.title}</div>
-              <div style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: "var(--ink-faint)" }}>{refItem.brand}</div>
-            </div>
-            <button onClick={untagItem} aria-label="Remove tagged item" style={{ width: 28, height: 28, borderRadius: 9, border: "1px solid var(--border)", background: "transparent", color: "var(--ink-faint)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-              <X size={14} />
-            </button>
-          </div>
-        )}
-
-        {/* tagged item — inline catalogue search (34px thumbs per v8) */}
-        {showItem && !refItem && (
-          <div style={{ marginTop: 8, border: "1px solid var(--border-strong)", borderRadius: 12, background: "var(--paper-soft)", overflow: "hidden" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, height: 40, padding: "0 12px", borderBottom: "1px solid var(--border)" }}>
-              <Search size={15} style={{ color: "var(--ink-faint)", flexShrink: 0 }} />
-              <input
-                autoFocus
-                value={itemQ}
-                onChange={(e) => setItemQ(e.target.value)}
-                placeholder="Search the Scorred database…"
-                style={{ flex: 1, minWidth: 0, border: "none", background: "transparent", outline: "none", fontFamily: "var(--font-body)", fontSize: 13.5, color: "var(--ink)" }}
-              />
-            </div>
-            {itemHits.map((h, i) => (
-              <button
-                key={h.sku}
-                onClick={() => pickItem(h)}
-                style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", padding: "8px 12px", border: "none", borderTop: i > 0 ? "1px solid var(--border)" : "none", background: "transparent", cursor: "pointer", fontFamily: "var(--font-body)" }}
-              >
-                <div style={{ width: 34, height: 34, flexShrink: 0 }}>
-                  <ProductPhoto tone={refTone(h.sku)} src={h.thumbnail_url} ratio="1/1" rounded={8} />
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{h.title}</div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 1 }}>
-                    <span style={{ fontSize: 11.5, color: "var(--ink-faint)" }}>{h.brand}</span>
-                    {h.pending && <span style={{ fontSize: 10, fontWeight: 700, color: "var(--grail-gold-deep)" }}>Pending verification</span>}
-                  </div>
-                </div>
-              </button>
-            ))}
-            {itemQ.trim().length >= 3 && !itemLoading && itemHits.length === 0 && (
-              <div style={{ padding: 12, display: "flex", alignItems: "center", gap: 8, justifyContent: "space-between" }}>
-                <span style={{ fontSize: 12.5, color: "var(--ink-faint)" }}>Not in the database yet.</span>
-                <Button size="sm" variant="secondary" onClick={() => router.push("/add/catalogue")}>Add a new item</Button>
-              </div>
-            )}
-            {(itemLoading || itemQ.trim().length < 3) && itemHits.length === 0 && (
-              <div style={{ padding: 12, fontSize: 12.5, color: "var(--ink-faint)" }}>
-                {itemLoading ? "Searching…" : "Type at least 3 characters to search."}
-              </div>
-            )}
-          </div>
-        )}
+        {/* tagged item — picked state, or the scrollable database search (shared picker) */}
+        {refItem && <TaggedItemCard item={refItem} onRemove={untagItem} />}
+        {showItem && !refItem && <ItemTagPicker onPick={pickItem} />}
 
         {/* emoji grid */}
         {showEmoji && (

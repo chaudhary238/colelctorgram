@@ -183,9 +183,10 @@ async def test_followed_authors_bypass_the_customize_filter(client):
 
 
 @pytest.mark.asyncio
-async def test_v9_filter_applies_to_hot_and_other_hides_untagged(client):
-    """v9 Home: the Filter-feed categories apply to Hot (sort=top) as well as Latest, and
-    the "Other" option (feed_prefs.other) controls posts with no category."""
+async def test_v9_filter_applies_to_hot_and_untagged_always_show(client):
+    """v9 Home: the Filter-feed categories apply to Hot (sort=top) as well as Latest.
+    Posts with no category always show: the "Other" option was removed (founder QA
+    2026-12-21), so an old saved `other: false` no longer hides them."""
     author = await signup_verified(client, "v9author")
     viewer = await signup_verified(client, "v9viewer")
     tcg = await _post(client, author["headers"], "tcg")
@@ -199,12 +200,13 @@ async def test_v9_filter_applies_to_hot_and_other_hides_untagged(client):
     await client.patch("/v1/users/me", headers=viewer["headers"], json={
         "feed_prefs": {"categories": ["figures"], "hide_listings": True}})
     assert tcg not in await hot()
-    assert untagged in await hot()             # pre-v9 prefs (no "other" key) keep untagged posts
+    assert untagged in await hot()
 
     await client.patch("/v1/users/me", headers=viewer["headers"], json={
         "feed_prefs": {"categories": ["figures"], "other": False, "hide_listings": True}})
-    assert untagged not in await hot()
-    assert untagged not in await _foryou(client, viewer["headers"])
+    assert tcg not in await hot()
+    assert untagged in await hot()             # old `other: false` is ignored
+    assert untagged in await _foryou(client, viewer["headers"])
     following = await client.get("/v1/feed?sort=latest&following_only=true", headers=viewer["headers"])
     assert following.status_code == 200
 
@@ -226,4 +228,31 @@ async def test_v9_multi_category_posts_and_other(client):
         "feed_prefs": {"categories": ["figures"], "other": False, "hide_listings": True}})
     ids = await _foryou(client, viewer["headers"])
     assert both in ids                 # matches on its SECOND category
-    assert other not in ids            # Other switched off
+    assert other in ids                # untagged posts always show (no "Other" option)
+
+
+@pytest.mark.asyncio
+async def test_owner_edits_text_photos_and_tag(client):
+    """Founder QA 2026-12-21: owners can edit text, photos and the tagged item; the
+    post shows edited_at; reviews keep a tag; share cards keep their card."""
+    from app.database import AsyncSessionLocal  # noqa: F401  (fixture DB is the app DB)
+    author = await signup_verified(client, "editauthor")
+    other = await signup_verified(client, "editother")
+    r = await client.post("/v1/posts", headers=author["headers"], json={"type": "showcase", "body": "first", "images": []})
+    pid = r.json()["id"]
+    assert (await client.get(f"/v1/posts/{pid}", headers=author["headers"])).json()["edited_at"] is None
+
+    assert (await client.patch(f"/v1/posts/{pid}", headers=other["headers"], json={"body": "x"})).status_code == 403
+    r = await client.patch(f"/v1/posts/{pid}", headers=author["headers"], json={"body": "fixed", "images": ["https://media.scorred.com/a.jpg"]})
+    assert r.status_code == 200, r.text
+    got = (await client.get(f"/v1/posts/{pid}", headers=author["headers"])).json()
+    assert got["body"] == "fixed" and got["images"] == ["https://media.scorred.com/a.jpg"] and got["edited_at"]
+
+    assert (await client.patch(f"/v1/posts/{pid}", headers=author["headers"], json={"ref_sku": "NOPE-404"})).status_code == 404
+
+    card = await client.post("/v1/posts", headers=author["headers"], json={
+        "type": "showcase", "body": "my rank", "images": [], "categories": ["general"],
+        "share_card": {"kind": "rank", "rank": 3}})
+    cid = card.json()["id"]
+    assert (await client.patch(f"/v1/posts/{cid}", headers=author["headers"], json={"body": "new caption"})).status_code == 200
+    assert (await client.patch(f"/v1/posts/{cid}", headers=author["headers"], json={"images": ["https://media.scorred.com/b.jpg"]})).status_code == 422

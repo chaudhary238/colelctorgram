@@ -613,6 +613,7 @@ async def get_community_posts(
             "comments_count": p.comments_count,
             "saves_count": p.saves_count,
             "created_at": p.created_at.isoformat(),
+            "edited_at": p.edited_at.isoformat() if p.edited_at else None,
         }
         for p in posts
     ]

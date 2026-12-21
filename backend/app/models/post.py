@@ -74,6 +74,9 @@ class Post(Base):
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+    # Founder QA 2026-12-21 — set when the OWNER edits the content (text, photos, tag);
+    # drives the "Edited" label. updated_at can't: like/comment counters bump it too.
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     comments: Mapped[list["Comment"]] = relationship("Comment", back_populates="post", lazy="select")
 
