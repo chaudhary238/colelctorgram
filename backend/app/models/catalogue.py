@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import UUID, Boolean, DateTime, ForeignKey, Integer, String, Text, Index
+from sqlalchemy import UUID, Boolean, Computed, DateTime, ForeignKey, Integer, String, Text, Index
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -10,6 +10,24 @@ from app.database import Base
 
 def _now():
     return datetime.now(timezone.utc)
+
+
+# Word search (founder QA 2026-12-21): one stored, lowercase, accent-free text per entry
+# with every space and punctuation mark removed — title, brand, sku and the main field
+# values. Postgres keeps it current on every insert/update (generated column), and a
+# trigram index makes the per-word LIKE fast. scorred_unaccent is an IMMUTABLE wrapper
+# around unaccent (migration a7c3e9d1f4b2), which generated columns require.
+UNACCENT_FN = (
+    "CREATE OR REPLACE FUNCTION scorred_unaccent(text) RETURNS text "
+    "LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT "
+    "AS $$ SELECT public.unaccent('public.unaccent'::regdictionary, $1) $$"
+)
+SEARCH_FIELDS = ("brand", "franchise", "series", "game", "set", "make", "theme")
+SEARCH_TEXT_SQL = (
+    "regexp_replace(scorred_unaccent(lower(coalesce(norm_title, '') || ' ' || brand || ' ' || sku"
+    + "".join(f" || ' ' || coalesce(fields ->> '{k}', '')" for k in SEARCH_FIELDS)
+    + ")), '[^a-z0-9]', '', 'g')"
+)
 
 
 class Catalogue(Base):
@@ -37,6 +55,7 @@ class Catalogue(Base):
     # v9 public database fields — canonical values from app/data/catalogue_fields.json
     # (founder 2026-12-17). Shown on the item page and filterable; `attributes` stays hidden.
     fields: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    search_text: Mapped[str | None] = mapped_column(Text, Computed(SEARCH_TEXT_SQL, persisted=True))
 
     submitted_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     # DV6-13 — trust-by-default moderation: community entries are live immediately and
@@ -55,6 +74,8 @@ class Catalogue(Base):
     __table_args__ = (
         Index("idx_catalogue_category", "category"),
         Index("idx_catalogue_brand", "brand"),
+        Index("idx_catalogue_search_trgm", "search_text", postgresql_using="gin",
+              postgresql_ops={"search_text": "gin_trgm_ops"}),
     )
 
 

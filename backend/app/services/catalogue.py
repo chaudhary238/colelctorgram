@@ -13,7 +13,7 @@ import uuid
 from typing import Optional
 
 from fastapi import HTTPException
-from sqlalchemy import case, func, literal, select
+from sqlalchemy import and_, case, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.catalogue import Catalogue
@@ -64,25 +64,12 @@ def norm_title(s: Optional[str]) -> str:
 
 # ── Word search (founder QA 2026-12-21) ─────────────────────────────────────
 # "spiderman" must find "Spider-Man", "spider man" must find "Spiderman", and
-# "2 DLX" must still surface DLX entries. So: compare with every space, hyphen and
-# accent removed, match the query word by word, and rank by how much of the query
-# (weighted by word length, so "dlx" outweighs "2") an entry contains. An entry
-# needs at least half the query's weight to count as a hit.
-_TEXT_FIELDS = ("brand", "franchise", "series", "game", "set", "make", "theme")
-
-
+# "2 DLX" must still surface DLX entries. Entries are matched on catalogue.search_text
+# (stored, spaces/accents/punctuation removed — see the model), word by word, and ranked
+# by how much of the query they contain, weighted by word length so "dlx" outweighs
+# "2". An entry needs at least half the query's weight to count as a hit.
 def _compact(s: str) -> str:
     return norm_title(s).replace(" ", "")
-
-
-def _haystack():
-    parts = [func.coalesce(Catalogue.norm_title, ""), func.lower(Catalogue.brand), func.lower(Catalogue.sku)]
-    parts += [func.lower(func.coalesce(Catalogue.fields[k].astext, "")) for k in _TEXT_FIELDS]
-    joined = parts[0]
-    for p in parts[1:]:
-        joined = joined.op("||")(" ").op("||")(p)
-    # Accents in brand/field values fold the same way norm_title folds titles.
-    return func.regexp_replace(func.unaccent(joined), "[^a-z0-9]", "", "g")
 
 
 def word_match(q: str):
@@ -91,16 +78,21 @@ def word_match(q: str):
     words = [w for w in dict.fromkeys(norm_title(q).split()) if w]
     if not words:
         return None
-    hay = _haystack()
+    col = Catalogue.search_text
     weight = lambda w: max(1, len(w))
-    rank = sum((case((hay.like(f"%{w}%"), weight(w)), else_=0) for w in words), literal(0))
+    total = sum(weight(w) for w in words)
+    rank = sum((case((col.like(f"%{w}%"), weight(w)), else_=0) for w in words), literal(0))
     whole = _compact(q)
     if len(words) > 1 and whole:
         # The whole query run together ("spider man" → "spiderman") also counts in full.
-        total = sum(weight(w) for w in words)
-        rank = rank + case((hay.like(f"%{whole}%"), total), else_=0)
-    need = sum(weight(w) for w in words) / 2
-    return rank >= need, rank
+        rank = rank + case((col.like(f"%{whole}%"), total), else_=0)
+    cond = rank >= total / 2
+    # When short words (< 3 letters: no trigrams) can't reach the bar alone, an entry
+    # must contain one of the long words — an indexable OR that skips most rows.
+    long_words = [w for w in words if len(w) >= 3]
+    if long_words and sum(weight(w) for w in words if len(w) < 3) < total / 2:
+        cond = and_(or_(*(col.like(f"%{w}%") for w in long_words)), cond)
+    return cond, rank
 
 
 CATALOGUE_CATEGORIES = {"figures", "diecast", "kits", "designer", "tcg"}

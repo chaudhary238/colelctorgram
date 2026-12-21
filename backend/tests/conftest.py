@@ -44,6 +44,9 @@ async def engine():
             # similarity(); create_all alone won't add them.
             await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
             await conn.execute(text("CREATE EXTENSION IF NOT EXISTS unaccent"))
+            # catalogue.search_text (a generated column) needs this IMMUTABLE wrapper.
+            from app.models.catalogue import UNACCENT_FN
+            await conn.execute(text(UNACCENT_FN))
             await conn.run_sync(Base.metadata.create_all)  # checkfirst=True — near-noop after first run
             for table in reversed(Base.metadata.sorted_tables):
                 await conn.execute(text(f'TRUNCATE TABLE "{table.name}" CASCADE'))
