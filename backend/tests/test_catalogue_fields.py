@@ -1,6 +1,6 @@
-"""v9 canonical database fields — the mapper from stored data (founder 2026-12-17:
-v9 lists are canonical; outside values move to the closest option or Other; unknown
-stays empty)."""
+"""Canonical database fields — the mapper from stored data. Founder 2026-12-21: the
+designers' v30 filter spreadsheet is canonical (Line merged into Brand); outside values
+move to the closest option or Other; unknown stays empty."""
 import json
 from pathlib import Path
 
@@ -8,54 +8,74 @@ import pytest
 
 from tests.conftest import signup_verified
 
-from app.services.catalogue_fields import display_brand, map_entry, options
+from app.services.catalogue_fields import display_brand, map_entry, options, upgrade_fields
 
 
-def test_brand_that_is_really_a_line_maps_to_maker_plus_line():
+def test_line_is_a_brand_option_and_the_maker_stays_on_the_row():
     m = map_entry("figures", "S.H.Figuarts Son Goku", "S.H.Figuarts", "1/12", {"series": "Dragon Ball", "item_type": "Action Figures"})
-    assert m["brand"] == "Bandai"
-    assert m["fields"] == {"line": "S.H.Figuarts", "type": "Action figure", "franchise": "Dragon Ball", "scale": "1/12"}
+    assert m["brand"] == "S.H.Figuarts (Bandai)" and m["maker"] == "Bandai"
+    assert m["fields"] == {"brand": "S.H.Figuarts (Bandai)", "type": "Action figure", "franchise": "Dragon Ball", "scale": "1/12"}
 
 
 def test_unlisted_brand_filters_as_other_but_keeps_its_name():
     m = map_entry("figures", "Some Figure", "CT Toys", "1/12", {})
     assert m["brand"] == "Other"
-    assert display_brand("CT Toys", m["brand"]) == "CT Toys"
+    assert display_brand("CT Toys", m["maker"]) == "CT Toys"
+
+
+def test_a_line_named_in_another_makers_title_is_not_theirs():
+    m = map_entry("figures", "Mafex-style Spider-Man", "CT Toys", "1/12", {})
+    assert m["brand"] == "Other" and display_brand("CT Toys", m["maker"]) == "CT Toys"
 
 
 def test_hot_toys_mms_line_from_title_and_franchise_folding():
     m = map_entry("figures", "Hot Toys MMS Spider-Man", "Hot Toys", "1/6", {"series": "Spider-Man"})
-    assert m["fields"]["line"] == "Movie Masterpiece (MMS)"
+    assert m["brand"] == "Movie Masterpiece MMS (Hot Toys)" and m["maker"] == "Hot Toys"
     assert m["fields"]["franchise"] == "Marvel"
 
 
-def test_unlisted_franchise_is_original_other_and_missing_stays_empty():
-    assert map_entry("figures", "Kamen Rider Zero-One", "Bandai", None, {"series": "Kamen Rider"})["fields"]["franchise"] == "Original / Other"
+def test_franchises_from_the_long_list_and_missing_stays_empty():
+    assert map_entry("figures", "Kamen Rider Zero-One", "Bandai", None, {"series": "Kamen Rider"})["fields"]["franchise"] == "Kamen Rider"
+    assert map_entry("figures", "Ichigo", "Bandai", None, {"series": "BLEACH"})["fields"]["franchise"] == "Bleach"
+    assert map_entry("figures", "x", "Bandai", None, {"series": "Rebel Moon"})["fields"]["franchise"] == "Other"
     assert "franchise" not in map_entry("figures", "Untitled", "Bandai", None, {})["fields"]
 
 
 def test_scales_normalise():
     assert map_entry("figures", "x", "Bandai", "non sacle", {})["fields"]["scale"] == "Non-scale"
     assert map_entry("figures", "x", "Bandai", "22 cm", {})["fields"]["scale"] == "Non-scale"
-    assert map_entry("figures", "x", "Bandai", "1/9", {})["fields"]["scale"] == "Other"
+    assert map_entry("figures", "x", "Bandai", "1/9", {})["fields"]["scale"] == "1/9"
+    assert map_entry("figures", "x", "Bandai", "1/11", {})["fields"]["scale"] == "Other"
 
 
-def test_diecast_tomytec_is_tomica_limited_vintage_and_make_from_title():
+def test_diecast_tomytec_is_tlv_and_keeps_tomytec_as_maker():
     m = map_entry("diecast", "TLV-N Nissan Skyline 2000GT-R", "Tomytec", "1/64", {"series": "Tomica Vintage NEO", "item_type": "Completed Models"})
-    assert m["brand"] == "Tomica"
-    assert m["fields"]["line"] == "Tomica Limited Vintage"
+    assert m["brand"] == "Tomica Limited Vintage (TLV)" and m["maker"] == "Tomytec"
     assert m["fields"]["make"] == "Nissan"
     assert m["fields"]["vehicle"] == "Car"
+    assert map_entry("diecast", "Hot Wheels Super Treasure Hunt '69 Camaro", "Hot Wheels", "1/64", {})["fields"]["release"] == "Chase"
 
 
 def test_gunpla_grade_and_tcg_product_language():
     k = map_entry("kits", "HG 1/144 Gundam Aerial", "Bandai", "1/144", {"grade": "High Grade (HG)"})
-    assert k["fields"]["kitType"] == "Gunpla" and k["fields"]["grade"] == "HG" and k["fields"]["subject"] == "Mecha"
+    assert k["fields"]["kitType"] == "Gunpla" and k["fields"]["grade"] == "HG" and "subject" not in k["fields"]
     t = map_entry("tcg", "Pokémon — Silver Tempest Single Pack Blister [Cranidos]", "The Pokémon Company",
                   None, {"game": "Pokémon", "language": "EN", "set": "SV: Prismatic Evolutions"})
     # TCG sets are data-driven (founder 2026-12-17): the stored set name is kept as-is.
-    assert t["fields"] == {"game": "Pokémon", "set": "SV: Prismatic Evolutions", "product": "Booster pack", "language": "English"}
+    assert t["fields"] == {"game": "Pokémon", "set": "SV: Prismatic Evolutions", "product": "Blister pack", "language": "English"}
     assert map_entry("tcg", "Ninetales — Base #12", "x", None, {})["fields"]["product"] == "Single card"
+    assert map_entry("tcg", "Secret Lair Drop: Fallout", "x", None, {})["fields"]["product"] == "Premium / special set"
+
+
+def test_v9_values_carry_over_to_the_current_lists():
+    assert upgrade_fields("figures", {"brand": "Medicom Toy", "line": "Mafex", "type": "Bust", "franchise": "Godzilla"}) == \
+        {"brand": "Mafex (Medicom)", "type": "Statue / Bust", "franchise": "Godzilla & Monsterverse"}
+    assert upgrade_fields("diecast", {"brand": "Tomica", "line": "Tomica Limited Vintage", "release": "Super Treasure Hunt"}) == \
+        {"brand": "Tomica Limited Vintage (TLV)", "release": "Chase"}
+    assert upgrade_fields("kits", {"brand": "Tamiya", "kitType": "Plastic model kit", "subject": "Aircraft"}) == \
+        {"brand": "Tamiya", "kitType": "Aircraft kit"}
+    assert upgrade_fields("tcg", {"product": "Starter deck", "language": "Chinese", "set": "Any Set"}) == \
+        {"product": "Starter / structure deck", "set": "Any Set"}
 
 
 def test_every_mapped_value_is_in_its_list():
@@ -77,9 +97,9 @@ async def test_browse_field_filters_reviewed_and_facets(client, db):
     from app.models.catalogue import Catalogue
     db.add_all([
         Catalogue(sku="V9-A", title="Mafex Batman", brand="Medicom Toy", category="figures", year="2024",
-                  fields={"brand": "Medicom Toy", "line": "Mafex", "franchise": "DC"}),
+                  fields={"brand": "Mafex (Medicom)", "franchise": "DC"}),
         Catalogue(sku="V9-B", title="SHF Goku", brand="Bandai", category="figures", year="2021",
-                  fields={"brand": "Bandai", "line": "S.H.Figuarts", "franchise": "Dragon Ball"}),
+                  fields={"brand": "S.H.Figuarts (Bandai)", "franchise": "Dragon Ball"}),
         Catalogue(sku="V9-C", title="SWSH Box", brand="The Pokémon Company", category="tcg",
                   fields={"game": "Pokémon", "set": "SWSH07: Evolving Skies"}, attributes={"release_date": "2021-08-27"}),
         Catalogue(sku="V9-D", title="SV Box", brand="The Pokémon Company", category="tcg",
@@ -89,7 +109,7 @@ async def test_browse_field_filters_reviewed_and_facets(client, db):
     user = await signup_verified(client, "v9browser")
     h = user["headers"]
 
-    r = await client.get('/v1/catalogue/browse?category=figures&fields={"line":["Mafex"]}', headers=h)
+    r = await client.get('/v1/catalogue/browse?category=figures&fields={"brand":["Mafex (Medicom)"]}', headers=h)
     assert [x["sku"] for x in r.json()["items"]] == ["V9-A"]
     assert r.json()["items"][0]["fields"]["franchise"] == "DC"
     assert r.json()["items"][0]["reviewed"] is True        # ingested (no submitter) = reviewed
@@ -178,8 +198,8 @@ async def test_own_pending_entry_edit_and_delete_rules(client, db):
     if not sku:
         pytest.skip("item create didn't add a catalogue entry in this config")
     assert (await client.patch(f"/v1/catalogue/{sku}/mine", headers=other["headers"], json={"title": "x"})).status_code == 403
-    ok = await client.patch(f"/v1/catalogue/{sku}/mine", headers=maker["headers"], json={"title": "My Rare Thing v2", "fields": {"line": "Movie Masterpiece (MMS)", "bogus": "x"}})
-    assert ok.status_code == 200 and ok.json()["fields"] == {"line": "Movie Masterpiece (MMS)"}
+    ok = await client.patch(f"/v1/catalogue/{sku}/mine", headers=maker["headers"], json={"title": "My Rare Thing v2", "fields": {"brand": "Movie Masterpiece MMS (Hot Toys)", "line": "gone", "bogus": "x"}})
+    assert ok.status_code == 200 and ok.json()["fields"] == {"brand": "Movie Masterpiece MMS (Hot Toys)"}
     await client.post(f"/v1/catalogue/{sku}/contributions", headers=other["headers"], json={"kind": "info", "note": "Has a bonus head"})
     assert (await client.delete(f"/v1/catalogue/{sku}/mine", headers=maker["headers"])).status_code == 409
 
@@ -191,13 +211,13 @@ async def test_add_to_database_keeps_clean_fields(client, db):
     r = await client.post("/v1/items", headers=maker["headers"], json={
         "custom_title": "Zeta Prime Unique Figure", "brand": "Tiny Indie Studio", "category": "figures", "status": "intel",
         "cover_url": "https://img.test/cover.png",
-        "fields": {"brand": "Other", "line": "Mafex", "type": "Statue", "franchise": "Made Up IP", "scale": "1/6",
+        "fields": {"brand": "Other", "line": "Mafex", "type": "Statue / Bust", "franchise": "Made Up IP", "scale": "1/6",
                    "bogus": "x", "_new": {"brand": "Tiny Indie Studio"}}})
     assert r.status_code == 201, r.text
     assert r.json()["db_new_xp"] == 0                  # +50 only once reviewed (v9)
     e = await db.get(Catalogue, r.json()["sku"])
     await db.refresh(e)
-    assert e.fields == {"brand": "Other", "line": "Mafex", "type": "Statue", "franchise": "Original / Other", "scale": "1/6",
+    assert e.fields == {"brand": "Other", "type": "Statue / Bust", "franchise": "Other", "scale": "1/6",
                         "_new": {"franchise": "Made Up IP", "brand": "Tiny Indie Studio"}}
 
 

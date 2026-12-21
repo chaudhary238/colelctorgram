@@ -5,7 +5,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import case, select, or_, func
+from sqlalchemy import literal, case, select, or_, func
 
 from app.database import get_db
 from app.dependencies import get_current_user
@@ -13,7 +13,7 @@ from app.models.catalogue import Catalogue, CatalogueComment, CatalogueCommentLi
 from app.models.item import Item
 from app.models.trust import Report
 from app.models.user import Follow, User
-from app.services.catalogue import norm_title, norm_scale, shared_photos, MATCH_MEDIUM
+from app.services.catalogue import norm_title, norm_scale, shared_photos, word_match, MATCH_MEDIUM
 from app.services.gamification import award_xp, feed_badge
 from app.services.notifications import notify_comment
 
@@ -92,6 +92,7 @@ async def search_catalogue(
     brand: Optional[str] = None,
     scale: Optional[str] = None,
     limit: int = Query(10, le=30),
+    page: int = Query(1, ge=1, le=20),
     db: AsyncSession = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
@@ -101,16 +102,14 @@ async def search_catalogue(
     creating a duplicate. Falls back to a substring match so short/partial queries
     still surface obvious hits."""
     q_norm = norm_title(q)
-    pattern = f"%{q.lower()}%"
     score = func.similarity(Catalogue.norm_title, q_norm)
+    # Word search (founder QA 2026-12-21): spaces/hyphens ignored, word by word, best
+    # first — "spiderman" finds "Spider-Man", "2 DLX" still finds DLX entries.
+    wm = word_match(q)
+    words_ok, words_rank = wm if wm else (literal(False), literal(0))
     stmt = select(Catalogue, score.label("score")).where(
         Catalogue.status != "removed",  # DV6-13 — hide reactively-removed entries
-        or_(
-            score >= MATCH_MEDIUM,
-            func.lower(Catalogue.title).like(pattern),
-            func.lower(Catalogue.brand).like(pattern),
-            func.lower(Catalogue.sku).like(pattern),
-        ),
+        or_(score >= MATCH_MEDIUM, words_ok),
     )
     if category:
         stmt = stmt.where(Catalogue.category == category)
@@ -119,9 +118,11 @@ async def search_catalogue(
     if scale:
         stmt = stmt.where(Catalogue.scale == scale)
     # Best matches first (NULL similarity = substring-only hit → last); approved wins ties.
-    stmt = stmt.order_by(score.desc().nullslast(), Catalogue.is_verified.desc()).limit(limit)
-    rows = (await db.execute(stmt)).all()
-    return {"hits": [_hit(c, s) for c, s in rows], "query": q}
+    # Most of the query matched first, then closest title, then reviewed entries.
+    # One extra row tells the client whether "Show more" has anything to load.
+    stmt = stmt.order_by(words_rank.desc(), score.desc().nullslast(), Catalogue.is_verified.desc(), Catalogue.sku)
+    rows = (await db.execute(stmt.offset((page - 1) * limit).limit(limit + 1))).all()
+    return {"hits": [_hit(c, s) for c, s in rows[:limit]], "query": q, "page": page, "has_more": len(rows) > limit}
 
 
 @router.get("/brands")
@@ -240,6 +241,7 @@ async def browse_catalogue(
     wishes_n = func.coalesce(wishes.c.n, 0)
 
     cats = _categories(category)  # comma-separated = OR across categories (DV7-08)
+    wm = word_match(q) if q and q.strip() else None  # same word search as /search
     try:
         raw = json.loads(fields) if fields else {}
         field_filters = {str(k): [str(v) for v in vs] for k, vs in raw.items() if isinstance(vs, list) and vs}
@@ -261,13 +263,8 @@ async def browse_catalogue(
         if not_owned and current_user:
             stmt = stmt.where(Catalogue.sku.not_in(
                 select(Item.sku).where(Item.user_id == current_user.id, Item.sku.is_not(None), Item.status.in_(("owned", "preorder")))))
-        if q and q.strip():
-            pattern = f"%{q.strip().lower()}%"
-            stmt = stmt.where(or_(
-                func.lower(Catalogue.title).like(pattern),
-                func.lower(Catalogue.brand).like(pattern),
-                func.lower(Catalogue.sku).like(pattern),
-            ))
+        if wm:
+            stmt = stmt.where(wm[0])
         return stmt
 
     total = (await db.execute(
@@ -287,6 +284,8 @@ async def browse_catalogue(
         order = [Catalogue.year.desc().nullslast()]
     else:  # owned — the default "most owned" ranking
         order = [owners_n.desc(), wishes_n.desc()]
+    if wm:
+        order = [wm[1].desc(), *order]  # a search ranks the best matches first
     stmt = stmt.order_by(*order, Catalogue.created_at.desc()).offset((page - 1) * limit).limit(limit)
     rows = (await db.execute(stmt)).all()
 

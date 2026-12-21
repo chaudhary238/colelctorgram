@@ -13,7 +13,7 @@ import uuid
 from typing import Optional
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import case, func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.catalogue import Catalogue
@@ -60,6 +60,47 @@ def norm_title(s: Optional[str]) -> str:
     s = "".join(c for c in s if not unicodedata.combining(c))
     s = re.sub(r"[^a-z0-9]+", " ", s.lower())
     return s.strip()
+
+
+# ── Word search (founder QA 2026-12-21) ─────────────────────────────────────
+# "spiderman" must find "Spider-Man", "spider man" must find "Spiderman", and
+# "2 DLX" must still surface DLX entries. So: compare with every space, hyphen and
+# accent removed, match the query word by word, and rank by how much of the query
+# (weighted by word length, so "dlx" outweighs "2") an entry contains. An entry
+# needs at least half the query's weight to count as a hit.
+_TEXT_FIELDS = ("brand", "franchise", "series", "game", "set", "make", "theme")
+
+
+def _compact(s: str) -> str:
+    return norm_title(s).replace(" ", "")
+
+
+def _haystack():
+    parts = [func.coalesce(Catalogue.norm_title, ""), func.lower(Catalogue.brand), func.lower(Catalogue.sku)]
+    parts += [func.lower(func.coalesce(Catalogue.fields[k].astext, "")) for k in _TEXT_FIELDS]
+    joined = parts[0]
+    for p in parts[1:]:
+        joined = joined.op("||")(" ").op("||")(p)
+    # Accents in brand/field values fold the same way norm_title folds titles.
+    return func.regexp_replace(func.unaccent(joined), "[^a-z0-9]", "", "g")
+
+
+def word_match(q: str):
+    """(filter, rank) for a free-text catalogue query, or None when `q` has no
+    letters or digits. `rank` = matched word weight; higher is better."""
+    words = [w for w in dict.fromkeys(norm_title(q).split()) if w]
+    if not words:
+        return None
+    hay = _haystack()
+    weight = lambda w: max(1, len(w))
+    rank = sum((case((hay.like(f"%{w}%"), weight(w)), else_=0) for w in words), literal(0))
+    whole = _compact(q)
+    if len(words) > 1 and whole:
+        # The whole query run together ("spider man" → "spiderman") also counts in full.
+        total = sum(weight(w) for w in words)
+        rank = rank + case((hay.like(f"%{whole}%"), total), else_=0)
+    need = sum(weight(w) for w in words) / 2
+    return rank >= need, rank
 
 
 CATALOGUE_CATEGORIES = {"figures", "diecast", "kits", "designer", "tcg"}
@@ -168,7 +209,9 @@ async def resolve_or_create(
         sku=sku,
         title=(title or "").strip(),
         norm_title=q_norm,
-        brand=(brand or "Unknown").strip(),
+        # A line picked as Brand ("S.H.Figuarts (Bandai)") keeps its maker on the row,
+        # like ingested entries; the line itself lives in fields.brand.
+        brand=_row_brand(brand),
         category=cat,
         scale=norm_scale(scale),  # slash form only (§5)
         year=str(release_year) if release_year else None,
@@ -188,6 +231,12 @@ async def resolve_or_create(
     # v9 (founder 2026-12-17): the +50 is paid when Scorred reviews the entry
     # (admin_console.decide approve/edit), not here — so nothing is granted at create.
     return sku, 0, False
+
+
+def _row_brand(brand: Optional[str]) -> str:
+    from app.services.catalogue_fields import LINE_MAKER
+    b = (brand or "Unknown").strip()
+    return LINE_MAKER.get(b, b)
 
 
 # ── Display facts for a personal item (QA 2026-08-05 §5/§6) ──────────────────
