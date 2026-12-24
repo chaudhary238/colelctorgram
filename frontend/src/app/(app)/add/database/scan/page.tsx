@@ -2,14 +2,16 @@
 
 /**
  * Scan page (scan design 2026-12-24): take or pick a photo → check it → scan → result.
- * Phones: full-screen camera. Desktop: the same dark panel in the 680px column, opening on
- * "drop a photo" (a laptop webcam is a poor scanner) with the camera one tap away.
+ * Phones: full-screen dark camera. Desktop (founder 2026-12-24): an ordinary light page in the
+ * 680px column, opening on "drop a photo" (a laptop webcam is a poor scanner) with the camera
+ * one click away.
  * Nothing is uploaded and no token is used until "Use photo".
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Box, Camera, ImageIcon, Info, Layers, PencilLine, PlusCircle, ScanLine, Upload, User, X, Zap } from "lucide-react";
+import { DetailHeader } from "@/components/DetailHeader";
 import { ProductPhoto } from "@/components/ui";
 import { TokenPill } from "@/components/ScanTokens";
 import { api } from "@/lib/api";
@@ -38,7 +40,10 @@ const big = (kind: "red" | "glass" | "grey"): React.CSSProperties => ({
 function Scanner() {
   const router = useRouter();
   const { tokens } = useTokens();
-  const desktop = useMediaQuery("(min-width: 1024px) and (pointer: fine)");
+  const light = useMediaQuery("(min-width: 1024px)"); // same line as the sidebar layout
+  const mouse = useMediaQuery("(pointer: fine)");
+  const desktop = light && mouse;
+  const soft = light ? "var(--ink-mute)" : "rgba(255,255,255,0.72)";
   const [stage, setStage] = useState<Stage>("photo");
   const [useCam, setUseCam] = useState(false); // desktop: camera asked for
   const [camError, setCamError] = useState<string | null>(null);
@@ -147,15 +152,20 @@ function Scanner() {
   const showDrop = stage === "photo" && desktop && !useCam;
 
   return (
-    <div className="fixed inset-0 z-40 lg:relative lg:inset-auto lg:z-auto lg:h-screen w-full max-w-none lg:max-w-[680px] flex flex-col overflow-hidden"
-      style={{ background: "color-mix(in srgb, var(--ink) 80%, black)", color: white, paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px" }}>
-        <button type="button" onClick={close} aria-label="Close" style={{ ...glass, width: 44, height: 44, borderRadius: 14, display: "flex", alignItems: "center", justifyContent: "center" }}><X size={20} /></button>
-        {tokens && <TokenPill t={tokens} dark />}
-      </div>
+    <div className={light ? "relative w-full max-w-[680px] h-screen flex flex-col overflow-hidden" : "fixed inset-0 z-40 flex flex-col overflow-hidden"}
+      style={light ? { background: "var(--paper)", color: "var(--ink)" }
+        : { background: "color-mix(in srgb, var(--ink) 80%, black)", color: white, paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
+      {light ? (
+        <DetailHeader fallback="/add/database" title="Scan with AI" subtitle="One photo of the item, we fill in the details" trailing={tokens && <TokenPill t={tokens} />} />
+      ) : (
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px" }}>
+          <button type="button" onClick={close} aria-label="Close" style={{ ...glass, width: 44, height: 44, borderRadius: 14, display: "flex", alignItems: "center", justifyContent: "center" }}><X size={20} /></button>
+          {tokens && <TokenPill t={tokens} dark />}
+        </div>
+      )}
 
       {/* Frame: live camera, drop area, or the chosen photo */}
-      <div style={{ flex: 1, minHeight: 0, margin: "0 16px", position: "relative", borderRadius: 22, overflow: "hidden", background: "var(--ink-soft)" }}
+      <div style={{ flex: 1, minHeight: 0, margin: light ? "20px 20px 0" : "0 16px", position: "relative", borderRadius: light ? 16 : 22, overflow: "hidden", background: !light ? "var(--ink-soft)" : camOn && !camError ? "var(--ink)" : "var(--bone)" }}
         onDragOver={(e) => { if (showDrop) { e.preventDefault(); setDragging(true); } }}
         onDragLeave={() => setDragging(false)}
         onDrop={(e) => { if (showDrop) { e.preventDefault(); setDragging(false); take(e.dataTransfer.files[0]); } }}>
@@ -164,10 +174,10 @@ function Scanner() {
           <img src={photo.preview} alt="Your photo" style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} />
         ) : showDrop ? (
           <button type="button" onClick={() => picker.current?.click()}
-            style={{ position: "absolute", inset: 14, borderRadius: 16, border: `2px dashed ${dragging ? "var(--stamp-red)" : "rgba(255,255,255,0.4)"}`, background: dragging ? "rgba(255,36,66,0.12)" : "transparent", color: white, cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, fontFamily: "var(--font-body)" }}>
-            <Upload size={30} strokeWidth={1.6} />
+            style={{ position: "absolute", inset: 0, width: "100%", borderRadius: 16, border: `2px dashed ${dragging ? "var(--stamp-red)" : "var(--border-strong)"}`, background: dragging ? "var(--stamp-red-soft)" : "var(--slate-50)", color: "var(--ink)", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, fontFamily: "var(--font-body)" }}>
+            <span style={{ width: 56, height: 56, borderRadius: 16, display: "flex", alignItems: "center", justifyContent: "center", background: "var(--stamp-red-soft)", color: "var(--stamp-red-ink)", marginBottom: 4 }}><Upload size={26} strokeWidth={1.75} /></span>
             <span style={{ fontSize: 17, fontWeight: 700 }}>Drop a photo here, or click to choose</span>
-            <span style={{ fontSize: 13.5, color: "rgba(255,255,255,0.72)" }}>One item per photo</span>
+            <span style={{ fontSize: 13.5, color: "var(--ink-mute)" }}>One item per photo</span>
           </button>
         ) : camError ? (
           <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, padding: 28, textAlign: "center", fontSize: 14.5, lineHeight: 1.5 }}>
@@ -188,33 +198,33 @@ function Scanner() {
           <div style={{ fontSize: 15, fontWeight: 600 }}>Show the full front, with the name readable</div>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", maxWidth: 320, margin: "16px auto 0" }}>
             {showDrop
-              ? <RoundBtn label="Camera" icon={<Camera size={20} />} onClick={() => setUseCam(true)} />
-              : <RoundBtn label="Gallery" icon={<ImageIcon size={20} />} onClick={() => picker.current?.click()} />}
+              ? <RoundBtn light={light} label="Camera" icon={<Camera size={20} />} onClick={() => setUseCam(true)} />
+              : <RoundBtn light={light} label="Gallery" icon={<ImageIcon size={20} />} onClick={() => picker.current?.click()} />}
             {showDrop
               ? <button type="button" onClick={() => picker.current?.click()} style={{ ...big("red"), width: 150 }}>Choose photo</button>
-              : <button type="button" onClick={shoot} disabled={!live} aria-label="Take photo" style={{ width: 76, height: 76, borderRadius: "50%", border: `4px solid ${white}`, background: "transparent", padding: 5, cursor: live ? "pointer" : "default", opacity: live ? 1 : 0.4 }}>
-                  <span style={{ display: "block", width: "100%", height: "100%", borderRadius: "50%", background: white }} />
+              : <button type="button" onClick={shoot} disabled={!live} aria-label="Take photo" style={{ width: 76, height: 76, borderRadius: "50%", border: `4px solid ${light ? "var(--stamp-red)" : white}`, background: "transparent", padding: 5, cursor: live ? "pointer" : "default", opacity: live ? 1 : 0.4 }}>
+                  <span style={{ display: "block", width: "100%", height: "100%", borderRadius: "50%", background: light ? "var(--stamp-red)" : white }} />
                 </button>}
-            <RoundBtn label="Photo tips" icon={<Info size={20} />} onClick={() => setTips(true)} />
+            <RoundBtn light={light} label="Photo tips" icon={<Info size={20} />} onClick={() => setTips(true)} />
           </div>
         </>)}
         {stage === "check" && (<>
           <div style={{ fontFamily: "var(--font-display)", fontSize: 19, fontWeight: 700, letterSpacing: "-0.02em" }}>Is the name clear and readable?</div>
-          <div style={{ fontSize: 13.5, color: "rgba(255,255,255,0.72)", marginTop: 6 }}>Retakes are free. Only Use photo takes a token.</div>
+          <div style={{ fontSize: 13.5, color: soft, marginTop: 6 }}>Retakes are free. Only Use photo takes a token.</div>
           <div style={{ display: "flex", gap: 10, marginTop: 18 }}>
-            <button type="button" onClick={retake} style={{ ...big("glass"), flex: 2 }}>{desktop && !useCam ? "Change" : "Retake"}</button>
+            <button type="button" onClick={retake} style={{ ...big(light ? "grey" : "glass"), flex: 2 }}>{desktop && !useCam ? "Change" : "Retake"}</button>
             <button type="button" onClick={runScan} style={{ ...big("red"), flex: 3 }}>Use photo · 1 token</button>
           </div>
         </>)}
         {stage === "scanning" && (
           <div role="status">
             <div style={{ fontFamily: "var(--font-display)", fontSize: 19, fontWeight: 700, letterSpacing: "-0.02em" }}>{HEAD[step]}</div>
-            <div style={{ fontSize: 13.5, color: "rgba(255,255,255,0.72)", marginTop: 6 }}>This takes a few seconds. Keep the app open.</div>
+            <div style={{ fontSize: 13.5, color: soft, marginTop: 6 }}>This takes a few seconds. Keep the app open.</div>
             <div style={{ display: "flex", gap: 6, marginTop: 22 }}>
               {STEPS.map((s, i) => (
                 <div key={s} style={{ flex: 1 }}>
-                  <div style={{ height: 5, borderRadius: 9, background: i < step ? white : i === step ? "var(--stamp-red)" : "rgba(255,255,255,0.22)" }} />
-                  <div style={{ fontSize: 12.5, marginTop: 8, fontWeight: i === step ? 700 : 500, color: i === step ? white : "rgba(255,255,255,0.72)" }}>{s}</div>
+                  <div style={{ height: 5, borderRadius: 9, background: i < step ? (light ? "var(--ink)" : white) : i === step ? "var(--stamp-red)" : light ? "var(--bone-deep)" : "rgba(255,255,255,0.22)" }} />
+                  <div style={{ fontSize: 12.5, marginTop: 8, fontWeight: i === step ? 700 : 500, color: i === step ? "inherit" : soft }}>{s}</div>
                 </div>
               ))}
             </div>
@@ -292,10 +302,10 @@ function Scanner() {
   );
 }
 
-function RoundBtn({ label, icon, onClick }: { label: string; icon: React.ReactNode; onClick: () => void }) {
+function RoundBtn({ light, label, icon, onClick }: { light: boolean; label: string; icon: React.ReactNode; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} style={{ border: "none", background: "none", color: white, cursor: "pointer", fontFamily: "var(--font-body)", fontSize: 12.5, width: 72, padding: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
-      <span style={{ ...glass, width: 48, height: 48, borderRadius: 15, display: "flex", alignItems: "center", justifyContent: "center" }}>{icon}</span>{label}
+    <button type="button" onClick={onClick} style={{ border: "none", background: "none", color: light ? "var(--ink)" : white, cursor: "pointer", fontFamily: "var(--font-body)", fontSize: 12.5, width: 72, padding: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
+      <span style={{ ...(light ? { background: "var(--paper)", border: "1px solid var(--border-strong)" } : glass), width: 48, height: 48, borderRadius: 15, display: "flex", alignItems: "center", justifyContent: "center" }}>{icon}</span>{label}
     </button>
   );
 }
