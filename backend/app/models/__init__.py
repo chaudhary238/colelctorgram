@@ -13,6 +13,7 @@ from app.models.search import SavedSearch
 from app.models.place import City
 from app.models.gamification import XpEvent, SeasonBadge
 from app.models.admin import AdminAction, Appeal, DataRequest, Announcement
+from app.models.scan import Scan, TokenAccount, TokenEvent, TokenOrder
 
 __all__ = [
     "User", "Follow",
@@ -29,5 +30,6 @@ __all__ = [
     "SavedSearch",
     "City",
     "XpEvent", "SeasonBadge",
+    "Scan", "TokenAccount", "TokenEvent", "TokenOrder",
     "AdminAction", "Appeal", "DataRequest", "Announcement",
 ]

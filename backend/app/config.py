@@ -75,6 +75,32 @@ class Settings(BaseSettings):
     # Expo Push
     expo_push_url: str = "https://exp.host/--/api/v2/push/send"
 
+    # AI scan (Add to database). Off until a key is set; the rest of the app is unaffected.
+    anthropic_api_key: str = ""
+    scan_model: str = "claude-opus-5-6"
+    scan_free_tokens: int = 10  # once per account
+    scan_daily_cap: int = 300   # all users together, so a bug or abuse can't run up the bill
+    # Development only: canned scan results and pretend payments, for clicking through the flow.
+    scan_demo: bool = False
+    scan_demo_delay: float = 3.0
+
+    # Buying scan tokens (Razorpay). Off until all three are set.
+    razorpay_key_id: str = ""
+    razorpay_key_secret: str = ""
+    razorpay_webhook_secret: str = ""
+
+    @property
+    def demo_scans(self) -> bool:
+        return self.scan_demo and self.app_env == "development"
+
+    @property
+    def scan_enabled(self) -> bool:
+        return self.demo_scans or bool(self.anthropic_api_key)
+
+    @property
+    def payments_enabled(self) -> bool:
+        return self.demo_scans or bool(self.razorpay_key_id and self.razorpay_key_secret and self.razorpay_webhook_secret)
+
     # Observability
     sentry_dsn: str = ""
 

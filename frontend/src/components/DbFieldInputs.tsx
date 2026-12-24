@@ -12,7 +12,7 @@
  */
 
 import { useState } from "react";
-import { Check, Search, X } from "lucide-react";
+import { Check, Search, Sparkle, X } from "lucide-react";
 import { SectionLabel } from "@/components/ui";
 import { fieldApplies, fieldDefs } from "@/lib/catalogueFields";
 import type { FsValues } from "@/components/FilterSheet";
@@ -115,7 +115,20 @@ function SearchPicker({ label, opts, value, typed, bad, onPick, onOther }: {
   );
 }
 
-export function DbFieldInputs({ category, attrs, setAttrs, tried }: {
+/** After a scan: teal "Filled by AI" while the value is untouched, amber while still empty. */
+export function AiMark({ state }: { state: "ai" | "missing" | "own" | null }) {
+  if (!state) return null;
+  const ai = state === "ai";
+  return (
+    <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 600, color: ai ? "var(--verified-teal)" : "color-mix(in srgb, var(--grail-gold-deep) 55%, var(--ink))" }}>
+      {ai && <Sparkle size={12} />}{ai ? "Filled by AI" : state === "missing" ? "Not found in photo" : "Add this yourself"}
+    </span>
+  );
+}
+
+export function DbFieldInputs({ category, attrs, setAttrs, tried, scanned }: {
+  /** What the scan filled in; undefined on the manual form. */
+  scanned?: DbAttrs;
   category: string; attrs: DbAttrs; setAttrs: React.Dispatch<React.SetStateAction<DbAttrs>>; tried: boolean;
 }) {
   const miss = dbMissing(category, attrs);
@@ -137,7 +150,8 @@ export function DbFieldInputs({ category, attrs, setAttrs, tried }: {
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <SectionLabel>{f.label}</SectionLabel>
             <span style={{ color: bad ? "var(--stamp-red-ink)" : "var(--ink-ghost)", fontSize: 13, fontWeight: 700 }}>*</span>
-            {bad && <span style={{ fontSize: 11, color: "var(--stamp-red-ink)", marginLeft: "auto" }}>Required</span>}
+            {bad ? <span style={{ fontSize: 11, color: "var(--stamp-red-ink)", marginLeft: "auto" }}>Required</span>
+              : scanned && <AiMark state={!attrs[f.id] ? "missing" : dbValue(attrs, f.id) === dbValue(scanned, f.id) ? "ai" : null} />}
           </div>
           {f.id === "set" && category === "tcg" ? (
             <input value={attrs.set ?? ""} onChange={(e) => setAttrs((a) => ({ ...a, set: e.target.value }))} placeholder="e.g. SV: Prismatic Evolutions" style={box(bad)} />

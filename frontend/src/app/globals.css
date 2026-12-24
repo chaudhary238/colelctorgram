@@ -250,3 +250,11 @@ button { cursor: pointer; }
 }
 @media (max-width: 1280px)   { .ch-cta-bar { left: 84px; } }
 @media (max-width: 1023.98px) { .ch-cta-bar { left: 0; } }
+
+/* Scan page: the light bar that sweeps the photo while it's being read. */
+.ch-scan-line {
+  position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--paper);
+  box-shadow: 0 0 22px 8px rgba(255,255,255,0.45); animation: ch-scan 2.4s ease-in-out infinite alternate;
+}
+@keyframes ch-scan { from { top: 4%; } to { top: 96%; } }
+@media (prefers-reduced-motion: reduce) { .ch-scan-line { animation: none; top: 50%; } }

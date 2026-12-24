@@ -23,6 +23,7 @@ import { EditProfileSheet, type EditProfileStage } from "@/components/EditProfil
 import { FollowListModal } from "@/components/FollowListModal";
 import { VouchGiveSheet, VouchListModal, VouchRequestModal } from "@/components/VouchSheets";
 import { ProfileMoreMenu } from "@/components/ProfileMoreMenu";
+import { TokenCard } from "@/components/ScanTokens";
 import { AccountDrawer } from "@/components/AccountDrawer";
 import { RewardCard, BadgeShelf, TopSeasonBadge, AvatarFrame, fireToast } from "@/components/gamification";
 
@@ -521,6 +522,7 @@ export function UserProfile({ handle, isOwn }: UserProfileProps) {
             (`Rewards.jsx` now reads `{isMe && null}`); both moved into the ≡ drawer, which
             is why that drawer is no longer mobile-only. */}
         <RewardCard handle={profile.handle} isMe={isOwn} />
+        {isOwn && <TokenCard />}
 
         {/* actions — other people's profiles only. v9 [8] button rule: Follow is the main
             action (red); Message and Vouch are outlines. */}

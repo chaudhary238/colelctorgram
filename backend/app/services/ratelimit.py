@@ -26,6 +26,8 @@ RATE_LIMITS: dict[str, tuple[int, int]] = {
     "post": (10, 300),      # post creation
     "listing": (5, 300),    # listing creation
     "message": (30, 60),    # chat sends — generous, chat must stay responsive
+    "scan": (10, 300),      # AI photo scans (each one costs money)
+    "order": (10, 300),     # token pack checkouts
     "report": (5, 300),     # report submissions
 }
 

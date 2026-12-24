@@ -15,7 +15,7 @@ from app.routers import (
     auth, users, feed, catalogue, items, posts,
     listings, communities, events,
     threads, notifications, search, media, admin, admin_console, rewards,
-    cities,
+    cities, scans,
 )
 from app.routers.moderation import router as moderation_router
 from app.routers.posts import comments_router
@@ -76,6 +76,7 @@ api_v1.include_router(admin_console.router)
 api_v1.include_router(admin_console.account_router)
 api_v1.include_router(moderation_router)
 api_v1.include_router(rewards.router)
+api_v1.include_router(scans.router)
 app.include_router(api_v1)
 
 # Serve locally-stored uploads when R2 is not configured (dev fallback).

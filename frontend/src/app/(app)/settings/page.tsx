@@ -6,10 +6,11 @@ import {
   ChevronLeft, ChevronRight, Eye, EyeOff, UserCog, Image as ImageIcon,
   ShieldCheck, UserPlus, MessageCircle, Heart, ArrowLeftRight, CalendarClock,
   Users, Tag as TagIcon, ShoppingBag, Ban, Info, Flag, FileText, ShieldQuestion,
-  Star, LogOut, Trash2, KeyRound, Download, Scale, ExternalLink } from "lucide-react";
+  Star, LogOut, Trash2, KeyRound, Download, Scale, ExternalLink, Sparkle } from "lucide-react";
 import { api, clearTokens } from "@/lib/api";
 import { openLegal } from "@/lib/legal";
 import { ConfirmDialog } from "@/components/ui";
+import { tokenCount, useTokens } from "@/lib/tokens";
 import { useUser, NotifPrefs, PrivacyPrefs } from "@/lib/auth-context";
 
 /* ── Defaults (mirror backend DEFAULT_*_PREFS) ──────────────────── */
@@ -110,6 +111,7 @@ function RadioRow<T extends string>({ label, value, onChange, options }: { label
 export default function SettingsPage() {
   const { user, setUser } = useUser();
   const router = useRouter();
+  const { tokens } = useTokens();
 
   const [notif, setNotif] = useState<NotifPrefs>(DEFAULT_NOTIF);
   const [privacy, setPrivacy] = useState<PrivacyPrefs>(DEFAULT_PRIVACY);
@@ -239,6 +241,7 @@ export default function SettingsPage() {
       {/* v8 — Edit profile carries no @handle sub; the vouch row subtitles its count. */}
       <Row icon={<UserCog size={17} />} label="Edit profile" onClick={() => router.push("/profile?edit=profile")} />
       <Row icon={<ImageIcon size={17} />} label="Edit avatar" onClick={() => router.push("/profile?edit=avatar")} />
+      {tokens && <Row icon={<Sparkle size={17} />} label="AI tokens" sub={`${tokenCount(tokens)} left · buy more`} onClick={() => router.push("/tokens")} />}
       <Row
         icon={<ShieldCheck size={17} />}
         label="Vouches & endorsements"

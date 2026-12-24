@@ -1,313 +1,130 @@
 "use client";
 
 /**
- * Add to database — contribute a NEW entry to the shared Scorred catalogue.
- *
- * design_v9 ContributeItemForm (founder 2026-12-17): Title · Category · the category's
- * fields (all mandatory, v9 closed lists — DbFieldInputs) · Estimated price* · Description*
- * · Photos*. Brand/scale/year inputs are gone (Brand is a field; Year was dropped in v9).
- * The +50 XP is paid once Scorred REVIEWS the entry, so the success screen is "Under review".
- *
- * (Earlier history below.)
- *
- * A faithful port of design_v7's `ContributeItemForm` (app/ExploreView.jsx). Founder,
- * 2026-08-05: "design_v7 is simpler". It is — six fields and nothing else:
- *
- *     Title* · Category · Brand* · Scale + Year · Estimated value · Photos*
- *
- * This used to be `mode=intel` inside `/add/catalogue`, a form shared with the In-hand
- * and Pre-order flows. Sharing it meant a contributor also met Description, the TCG
- * spec block (language / product type / graded / grader / grade), scale CHIPS with an
- * "Other" escape hatch, and per-photo public/private toggles — none of which exist in
- * v7, and none of which describe a catalogue record. Those fields still belong to
- * adding YOUR copy of something, so they stay on `/add/catalogue`; they just don't
- * belong here. Splitting the two also simplifies that file rather than adding another
- * `isIntel &&` branch to it.
- *
- * Losing the rich form is SAFE because de-duplication is enforced SERVER-side:
- * `services/catalogue.resolve_or_create` fuzzy-matches the title and auto-links to an
- * existing SKU above its HIGH threshold, so a plain text input cannot mint a duplicate
- * (DV6-12). The brand input keeps a `<datalist>` for the same reason — one field, as in
- * v7, but suggesting the canonical spelling so the catalogue doesn't collect
- * "Hot Toys" / "hot toys" / "HotToys".
+ * Add to database, step 1: scan or manual (scan design 2026-12-24). EVERY way of adding a new
+ * entry lands here (Database, the phone header's +, the Add item picker), so the guidelines
+ * and the token balance are in one place. Steps: ./scan (photo) → ./form (check and submit).
  */
-
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Info, PlusCircle, X } from "lucide-react";
-import { api } from "@/lib/api";
-import { track } from "@/lib/analytics";
+import { ExternalLink, PencilLine, Search, Sparkle } from "lucide-react";
 import { DetailHeader } from "@/components/DetailHeader";
-import { ProductPhoto, SectionLabel } from "@/components/ui";
-import { ImageUploader } from "@/components/ImageUploader";
-import { DbFieldInputs, dbFieldsPayload, dbMissing, dbValue, type DbAttrs } from "@/components/DbFieldInputs";
-import { fireToast } from "@/components/gamification";
-import { ADD_CATEGORIES } from "@/lib/catalog";
+import { ContributeGuidelines } from "@/components/ContributeGuidelines";
+import { TokenPill } from "@/components/ScanTokens";
+import { useUser } from "@/lib/auth-context";
+import { useTokens } from "@/lib/tokens";
 
-const DB_NEW_XP = 50;      // EARN_RULES.db_new — keep in step with the backend
-const PHOTO_MAX = 6;       // v7/v8: "At least 1 required · up to 6"
-const DESC_MAX = 500;      // v8 ContributeItemForm — counter goes red past DESC_MAX - 60
+const HIDE_KEY = "ch_hide_add_guidelines";
+let acceptedThisVisit = false; // coming back from the camera shouldn't ask again
 
-const field = (bad: boolean): React.CSSProperties => ({
-  width: "100%", boxSizing: "border-box", height: 46, padding: "0 13px", borderRadius: 11,
-  border: `1px solid ${bad ? "var(--stamp-red)" : "var(--border-strong)"}`,
-  background: "var(--paper-soft)", fontFamily: "var(--font-body)", fontSize: 15,
-  color: "var(--ink)", outline: "none",
+const card = (red: boolean): React.CSSProperties => ({
+  display: "flex", alignItems: "flex-start", gap: 14, padding: "16px 14px", borderRadius: 16, width: "100%", height: "100%", boxSizing: "border-box",
+  background: red ? "var(--stamp-red-soft)" : "var(--paper)", border: `1.5px solid ${red ? "var(--stamp-red)" : "var(--border-strong)"}`, color: "var(--ink)", textDecoration: "none",
 });
+const tile = (bg: string): React.CSSProperties => ({ width: 42, height: 42, borderRadius: 12, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: bg, color: "var(--paper)" });
+const h: React.CSSProperties = { fontSize: 16, fontWeight: 700, marginBottom: 3 };
+const sub = (c: string): React.CSSProperties => ({ fontSize: 13.5, fontWeight: 600, color: c, marginBottom: 5 });
+const text: React.CSSProperties = { fontSize: 13, color: "var(--ink-soft)", lineHeight: 1.5 };
 
-// Same pill styling as the category chips above — QA #14 scale chips reuse it.
+function Chooser() {
+  const router = useRouter();
+  const { tokens, failed } = useTokens();
+  // Only mounted once the user is known, i.e. in the browser, so localStorage is readable.
+  const [gate, setGate] = useState<null | "first" | "read">(() => {
+    try { return acceptedThisVisit || localStorage.getItem(HIDE_KEY) === "1" ? null : "first"; } catch { return acceptedThisVisit ? null : "first"; }
+  });
 
-/** Section label with the required asterisk + inline "Required" once submit was tried. */
-function Req({ children, missing, tried }: { children: React.ReactNode; missing: boolean; tried: boolean }) {
+  const off = failed || (tokens && !tokens.scan_enabled);
+  const out = !off && tokens && tokens.balance <= 0;
+
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 9 }}>
-      <SectionLabel>{children}</SectionLabel>
-      <span style={{ color: missing && tried ? "var(--stamp-red-ink)" : "var(--ink-ghost)", fontSize: 13, fontWeight: 700 }}>*</span>
-      {missing && tried && <span style={{ fontSize: 11, color: "var(--stamp-red-ink)", marginLeft: "auto" }}>Required</span>}
+    <div className="w-full max-w-[680px] flex flex-col">
+      <DetailHeader fallback="/db" title="How do you want to add it?" subtitle="Choose one to continue" />
+      <div style={{ padding: "20px 16px", display: "flex", flexDirection: "column", gap: 13 }}>
+        <div className="grid grid-cols-1 lg:grid-cols-2" style={{ gap: 13 }}>
+          {off ? (
+            <div style={{ ...card(false), color: "var(--ink-mute)" }}>
+              <div style={tile("var(--ink-ghost)")}><Sparkle size={20} strokeWidth={1.75} /></div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={h}>Scan with AI</div>
+                <div style={sub("var(--ink-mute)")}>{failed ? "Not available right now" : "Coming soon"}</div>
+                <div style={{ ...text, color: "var(--ink-mute)" }}>Take a photo and we&rsquo;ll fill in the details. For now, fill it manually.</div>
+              </div>
+            </div>
+          ) : out ? (
+            <div style={card(false)}>
+              <div style={tile("var(--stamp-red)")}><Sparkle size={20} strokeWidth={1.75} /></div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={h}>Scan with AI</div>
+                <div style={sub("var(--stamp-red-ink)")}>You&rsquo;ve used all your tokens</div>
+                <div style={text}>Buy more to keep scanning, or fill it manually for free.</div>
+                <div style={{ marginTop: 12 }}><TokenPill t={tokens} /></div>
+                <Link href="/tokens?from=add" style={{ marginTop: 12, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 46, borderRadius: 13, background: "var(--stamp-red)", color: "var(--paper)", fontWeight: 700, fontSize: 15, textDecoration: "none" }}>
+                  <ExternalLink size={17} /> Buy more tokens
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <Link href="/add/database/scan" style={card(true)} aria-disabled={!tokens} onClick={(e) => { if (!tokens) e.preventDefault(); }}>
+              <div style={tile("var(--stamp-red)")}><Sparkle size={20} strokeWidth={1.75} /></div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={h}>Scan with AI</div>
+                <div style={sub("var(--stamp-red-ink)")}>Take a photo, we fill in the details</div>
+                <div style={text}>1 item uses 1 token, even if it&rsquo;s already in the database. Extra photos are free.</div>
+                <div style={{ marginTop: 12, minHeight: 28 }}>{tokens && <TokenPill t={tokens} />}</div>
+              </div>
+            </Link>
+          )}
+          <Link href="/add/database/form" style={card(false)}>
+            <div style={tile("var(--ink)")}><PencilLine size={20} strokeWidth={1.75} /></div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={h}>Fill it manually</div>
+              <div style={sub("var(--ink-mute)")}>Always free</div>
+              <div style={text}>Type in the details yourself and add your photos.</div>
+            </div>
+          </Link>
+        </div>
+
+        {!out && (
+          <Link href="/db" style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", borderRadius: 14, background: "var(--verified-teal-soft)", textDecoration: "none" }}>
+            <Search size={18} style={{ color: "var(--forest)", flexShrink: 0 }} />
+            <span style={{ flex: 1, fontSize: 13, lineHeight: 1.45, color: "var(--ink-soft)" }}>
+              Haven&rsquo;t searched yet? It&rsquo;s free{off ? " and the item may already be there." : " and could save you a token."}
+            </span>
+            <span style={{ fontWeight: 700, fontSize: 13.5, color: "var(--forest)", padding: "0 6px" }}>Search</span>
+          </Link>
+        )}
+        <button type="button" onClick={() => setGate("read")} style={{ alignSelf: "center", marginTop: 6, padding: 8, border: "none", background: "none", cursor: "pointer", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 14, color: "var(--stamp-red-ink)" }}>
+          Read the guidelines
+        </button>
+        {tokens?.demo && <DemoNote />}
+      </div>
+
+      {gate && (
+        <ContributeGuidelines
+          askAgain={gate === "first"}
+          onCancel={() => {
+            if (gate === "read") setGate(null);
+            else if (window.history.length > 1) router.back();
+            else router.replace("/db");
+          }}
+          onAccept={(hide) => {
+            acceptedThisVisit = true;
+            if (hide) try { localStorage.setItem(HIDE_KEY, "1"); } catch { /* private mode */ }
+            setGate(null);
+          }}
+        />
+      )}
     </div>
   );
 }
 
-export default function AddToDatabasePage() {
-  const router = useRouter();
+function DemoNote() {
+  return <div style={{ textAlign: "center", fontSize: 12, color: "var(--ink-mute)" }}>Demo mode: scan results are examples, not read from your photo.</div>;
+}
 
-  const [title, setTitle] = useState("");
-  const [cat, setCat] = useState("figures");
-  const [attrs, setAttrs] = useState<DbAttrs>({});
-  const [est, setEst] = useState("");
-  const [desc, setDesc] = useState("");
-  const [photos, setPhotos] = useState<string[]>([]);
-
-  const [tried, setTried] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // Post-submit state — v8 shows an "Under review" screen, not a redirect. `sku` powers
-  // the deep links (database page + add-to-collection).
-  const [done, setDone] = useState<{ itemId: string; sku: string | null; matched: boolean } | null>(null);
-
-  const missTitle = !title.trim();
-  const missFields = dbMissing(cat, attrs).length > 0;
-  const missEst = !(Number(est) > 0);
-  const missDesc = !desc.trim();
-  const missPhoto = photos.length < 1;
-  const invalid = missTitle || missFields || missEst || missDesc || missPhoto;
-
-  async function submit() {
-    // DV8 — invalid submit toasts, per v8 (ExploreView.jsx:402).
-    if (invalid) { setTried(true); fireToast("Fill the required fields marked *"); return; }
-    if (saving) return;
-    setSaving(true);
-    setError(null);
-    try {
-      const item = await api.post<{ id: string; sku?: string | null; db_new_xp?: number; catalogue_matched?: boolean }>("/items", {
-        custom_title: title.trim(),
-        // Brand column: the listed brand, the typed new one, or (TCG) the game.
-        brand: dbValue(attrs, cat === "tcg" ? "game" : "brand"),
-        category: cat,
-        // Legacy scale column only for a real ratio (the field itself is in `fields`).
-        scale: /^1\/\d+$/.test(dbValue(attrs, "scale")) ? dbValue(attrs, "scale") : null,
-        description: desc.trim(),
-        fields: dbFieldsPayload(cat, attrs),
-        // Seeds catalogue.est_retail_price on a NEW entry (public fact, not a purchase price).
-        value: est ? Number(est) * 100 : 0,
-        value_currency: "INR",
-        // A new catalogue entry REQUIRES a public reference image (DV6-13); the server
-        // 400s a coverless create, which is why Photos is a required field here.
-        cover_url: photos[0],
-        status: "intel",
-      });
-      track("item_added", { method: "database_entry", status: "intel" });
-      for (const url of photos) {
-        await api.post(`/items/${item.id}/photos?url=${encodeURIComponent(url)}&is_public=true`);
-      }
-      if (!item.catalogue_matched) fireToast(`Added to the database · +${DB_NEW_XP} XP once it’s reviewed`);
-      setDone({ itemId: item.id, sku: item.sku ?? null, matched: !!item.catalogue_matched });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not add this item");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  // ── Submitted — v8's "Under review" screen (ExploreView.jsx:413-438) ────────
-  if (done) {
-    const dbHref = done.sku ? `/db/${encodeURIComponent(done.sku)}` : `/item/${done.itemId}`;
-    return (
-      <div className="w-full max-w-[680px] flex flex-col">
-        <DetailHeader fallback="/db" title="Add to database" />
-        <div style={{ padding: "32px 24px", textAlign: "center" }}>
-          <div style={{ width: 56, height: 56, borderRadius: "50%", background: "var(--bone)", border: "1px solid var(--border-strong)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 16px" }}>
-            <Check size={26} style={{ color: "var(--ink-faint)" }} />
-          </div>
-          <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 19, marginBottom: 6 }}>
-            {done.matched ? "Already in the database" : "Under review"}
-          </div>
-          <div style={{ fontSize: 13.5, color: "var(--ink-faint)", lineHeight: 1.55 }}>
-            {done.matched ? (
-              <>&ldquo;{title}&rdquo; matched an existing entry, so we linked to it instead of creating a duplicate.</>
-            ) : (
-              <>&ldquo;{title}&rdquo; is live in the database as Pending review. You&rsquo;ll earn{" "}
-                <strong style={{ color: "var(--ink)" }}>+{DB_NEW_XP} XP</strong> once it&rsquo;s reviewed. Until then you can still edit or delete it.</>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => router.push(dbHref)}
-            style={{ marginTop: 14, background: "none", border: "none", cursor: "pointer", color: "var(--stamp-red-ink)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13 }}
-          >
-            View its database page
-          </button>
-          <div style={{ fontSize: 13, color: "var(--ink-soft)", marginTop: 18 }}>Own a copy? Add it to your collection below.</div>
-        </div>
-        {/* v8 sticky footer — PRIMARY dark deep-link into add-to-collection + secondary back. */}
-        <div
-          className="sticky z-10 bg-[var(--paper)] border-t border-[var(--border)] bottom-[calc(64px+env(safe-area-inset-bottom))] lg:bottom-0"
-          style={{ padding: "12px 20px", display: "flex", flexDirection: "column", gap: 8 }}
-        >
-          <button
-            type="button"
-            onClick={() => router.push(done.sku ? `/add/collection?sku=${encodeURIComponent(done.sku)}` : `/item/${done.itemId}`)}
-            style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, width: "100%", height: 48, borderRadius: 13, border: "none", background: "var(--ink)", color: "var(--paper)", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 15, cursor: "pointer" }}
-          >
-            <PlusCircle size={18} /> Add to my collection
-          </button>
-          <button
-            type="button"
-            onClick={() => router.push("/db")}
-            style={{ width: "100%", height: 42, borderRadius: 12, border: "1px solid var(--border-strong)", background: "transparent", color: "var(--ink-soft)", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 14, cursor: "pointer" }}
-          >
-            Back to database
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  // ── Form ────────────────────────────────────────────────────────────────────
-  return (
-    <div className="w-full max-w-[680px] flex flex-col">
-      <DetailHeader fallback="/db" title="Add to database" subtitle="Shared catalogue entry" />
-
-      <div style={{ padding: 20 }}>
-        <Req missing={missTitle} tried={tried}>Title</Req>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Hot Toys MMS601 · Iron Man Mark 85" style={field(missTitle && tried)} />
-
-        <div style={{ marginTop: 18 }}><SectionLabel>Category</SectionLabel></div>
-        <div style={{ display: "flex", gap: 7, flexWrap: "wrap", marginTop: 9 }}>
-          {ADD_CATEGORIES.map((c) => {
-            const on = cat === c.id;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => { setCat(c.id); setAttrs({}); }}
-                style={{
-                  padding: "8px 13px", borderRadius: 999, cursor: "pointer",
-                  border: `1px solid ${on ? "var(--ink)" : "var(--border-strong)"}`,
-                  background: on ? "var(--ink)" : "var(--paper-soft)",
-                  color: on ? "var(--paper)" : "var(--ink)",
-                  fontFamily: "var(--font-body)", fontWeight: on ? 600 : 500, fontSize: 13, lineHeight: 1,
-                }}
-              >
-                {c.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* v9: the category's fields, every one mandatory (closed lists; Other for unlisted). */}
-        <DbFieldInputs category={cat} attrs={attrs} setAttrs={setAttrs} tried={tried} />
-
-        <div style={{ marginTop: 18 }}><Req missing={missEst} tried={tried}>Estimated price (INR)</Req></div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, height: 46, padding: "0 13px", borderRadius: 11, border: `1px solid ${missEst && tried ? "var(--stamp-red)" : "var(--border-strong)"}`, background: "var(--paper-soft)" }}>
-          <span style={{ fontFamily: "var(--font-mono)", fontSize: 17, color: "var(--ink-faint)" }}>₹</span>
-          <input value={est} onChange={(e) => setEst(e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" placeholder="0" aria-label="Estimated price"
-            style={{ flex: 1, minWidth: 0, border: "none", background: "transparent", outline: "none", fontFamily: "var(--font-mono)", fontWeight: 600, fontSize: 16, color: "var(--ink)" }} />
-        </div>
-
-        <div style={{ fontSize: 11.5, color: "var(--ink-faint)", margin: "7px 2px 0", lineHeight: 1.45 }}>Shown until the first owner adds what they paid. After that, owners&rsquo; prices take over.</div>
-
-        {/* DV8 — description with a live counter (red inside the last 60 chars), helper line
-            and worked example placeholder (v8 ExploreView.jsx:490-497). */}
-        <div style={{ marginTop: 18, display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
-          <SectionLabel>Description</SectionLabel>
-          <span style={{ color: missDesc && tried ? "var(--stamp-red-ink)" : "var(--ink-ghost)", fontSize: 13, fontWeight: 700 }}>*</span>
-          <span style={{ marginLeft: "auto", fontFamily: "var(--font-mono)", fontSize: 11, color: desc.length > DESC_MAX - 60 ? "var(--stamp-red-ink)" : "var(--ink-ghost)" }}>{desc.length}/{DESC_MAX}</span>
-        </div>
-        <div style={{ fontSize: 12, color: "var(--ink-faint)", marginBottom: 9, lineHeight: 1.45 }}>
-          What&rsquo;s in the box, articulation, accessories, release notes — anything a collector should know.
-        </div>
-        <textarea
-          value={desc}
-          onChange={(e) => setDesc(e.target.value.slice(0, DESC_MAX))}
-          rows={5}
-          placeholder="e.g. 1/6 scale die-cast figure with LED light-up arc reactor, 2 interchangeable head sculpts, 10 swappable hands, magnetic display base. Released as part of the Endgame line."
-          style={{ width: "100%", boxSizing: "border-box", padding: "11px 13px", borderRadius: 11, border: `1px solid ${missDesc && tried ? "var(--stamp-red)" : "var(--border-strong)"}`, background: "var(--paper-soft)", fontFamily: "var(--font-body)", fontSize: 14.5, lineHeight: 1.55, color: "var(--ink)", outline: "none", resize: "none" }}
-        />
-
-        <div style={{ marginTop: 18 }}><Req missing={missPhoto} tried={tried}>Photos</Req></div>
-        <div style={{ fontSize: 12, color: "var(--ink-faint)", marginBottom: 9 }}>
-          At least 1 required · up to {PHOTO_MAX}. These are the catalogue&rsquo;s shared reference images.
-        </div>
-        {photos.length > 0 && (
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 11 }}>
-            {photos.map((url, i) => (
-              <div key={url} style={{ position: "relative", width: 72, height: 72, flexShrink: 0 }}>
-                <ProductPhoto tone="ink" src={url} ratio="1/1" rounded={11} />
-                {i === 0 && (
-                  <span style={{ position: "absolute", bottom: 4, left: 4, background: "var(--verified-teal)", color: "var(--paper)", fontWeight: 700, fontSize: 8.5, letterSpacing: "0.06em", textTransform: "uppercase", padding: "2px 5px", borderRadius: 4 }}>
-                    Cover
-                  </span>
-                )}
-                <button type="button" onClick={() => setPhotos((p) => p.filter((_, j) => j !== i))} aria-label="Remove photo"
-                  style={{ position: "absolute", top: -6, right: -6, width: 22, height: 22, borderRadius: "50%", cursor: "pointer", background: "var(--ink)", color: "var(--paper)", border: "2px solid var(--paper)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  <X size={11} strokeWidth={3} />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-        {photos.length < PHOTO_MAX && (
-          <ImageUploader
-            multiple
-            maxFiles={PHOTO_MAX - photos.length}
-            onUpload={(url) => setPhotos((p) => (p.length < PHOTO_MAX ? [...p, url] : p))}
-            label={photos.length ? `Add more (up to ${PHOTO_MAX - photos.length})` : "Add photos"}
-          />
-        )}
-
-        {error && <div style={{ marginTop: 14, fontSize: 13, color: "var(--stamp-red-ink)" }}>{error}</div>}
-
-        {/* DV8 — Info glyph, not Camera (the note is about review, not photos). */}
-        <div style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 16, fontSize: 11.5, color: "var(--ink-faint)", lineHeight: 1.45 }}>
-          <Info size={14} style={{ flexShrink: 0 }} />
-          <span>Entries are reviewed by the Scorred team. Duplicates are merged into the existing entry.</span>
-        </div>
-      </div>
-
-      {/* DV8 — sticky footer CTA (no Check icon) + v8's own-a-copy note (ExploreView.jsx:452-458). */}
-      <div
-        className="sticky z-10 bg-[var(--paper)] border-t border-[var(--border)] bottom-[calc(64px+env(safe-area-inset-bottom))] lg:bottom-0"
-        style={{ padding: "12px 20px", marginTop: 6 }}
-      >
-        <button
-          onClick={submit}
-          disabled={saving}
-          type="button"
-          style={{
-            display: "flex", alignItems: "center", justifyContent: "center", gap: 8, width: "100%",
-            height: 48, borderRadius: 13, border: "none", cursor: saving ? "wait" : "pointer",
-            background: "var(--stamp-red)", color: "var(--paper)",
-            fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 15,
-            opacity: invalid ? 0.55 : 1,
-          }}
-        >
-          {saving ? "Adding…" : "Add to Database"}
-        </button>
-        <div style={{ fontSize: 11.5, color: "var(--ink-faint)", textAlign: "center", marginTop: 8, lineHeight: 1.4 }}>
-          +{DB_NEW_XP} XP once it&rsquo;s reviewed · You can add it to your collection right after.
-        </div>
-      </div>
-    </div>
-  );
+export default function AddToDatabaseChoicePage() {
+  const { user } = useUser();
+  return user ? <Chooser /> : null;
 }

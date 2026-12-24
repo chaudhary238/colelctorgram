@@ -6,9 +6,10 @@ import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import {
   Bookmark, Settings, Shield, ChevronRight, X, Pencil,
-  Lock, Gift, Zap, Award, Info, LogOut,
+  Lock, Gift, Zap, Award, Info, LogOut, Sparkle,
 } from "lucide-react";
 import { clearTokens } from "@/lib/api";
+import { tokenCount, useTokens } from "@/lib/tokens";
 import { useUser } from "@/lib/auth-context";
 import { Avatar } from "@/components/ui";
 
@@ -33,6 +34,7 @@ import { Avatar } from "@/components/ui";
 type Row = {
   href: string;
   label: string;
+  value?: string;
   icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
 };
 
@@ -47,6 +49,7 @@ export function AccountDrawer({
 }) {
   const { user } = useUser();
   const pathname = usePathname();
+  const { tokens } = useTokens(open);
 
   // Close on route change (a link was tapped) and on Escape; lock body scroll while open.
   useEffect(() => {
@@ -72,6 +75,7 @@ export function AccountDrawer({
     // Help & support. Web-only rows follow.
     { href: "/settings", label: "Settings & privacy", icon: Settings },
     { href: "/settings#privacy", label: "Privacy & visibility", icon: Lock },
+    ...(tokens ? [{ href: "/tokens", label: "AI tokens", value: tokenCount(tokens), icon: Sparkle } as Row] : []),
     { href: "/refer", label: "Refer a friend", icon: Gift },
     { href: "/rewards", label: "Earn points", icon: Zap },
     ...(user?.handle ? [{ href: `/profile/${user.handle}/badges`, label: "Badges & trophies", icon: Award } as Row] : []),
@@ -139,7 +143,7 @@ export function AccountDrawer({
               <ChevronRight size={15} className="text-[var(--ink-ghost)] shrink-0" />
             </button>
           )}
-          {rows.map(({ href, label, icon }) => (
+          {rows.map(({ href, label, value, icon }) => (
             <Link
               key={href}
               href={href}
@@ -148,6 +152,7 @@ export function AccountDrawer({
             >
               <RowIcon icon={icon} />
               <span className="flex-1 min-w-0 block truncate text-[14.5px] font-medium text-[var(--ink)]">{label}</span>
+              {value && <span className="text-[13px] font-bold font-mono text-[var(--ink-mute)]">{value}</span>}
               <ChevronRight size={15} className="text-[var(--ink-ghost)] shrink-0" />
             </Link>
           ))}

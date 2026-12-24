@@ -8,7 +8,6 @@ import { api } from "@/lib/api";
 import { useUser } from "@/lib/auth-context";
 import { ProductPhoto, Button, SealMark } from "@/components/ui";
 import { fireToast, fireXpToast } from "@/components/gamification";
-import { ContributeGuidelines } from "@/components/ContributeGuidelines";
 import { PaidPriceSheet } from "@/components/PaidPriceSheet";
 import { FilterSheet, AppliedFilterTags, SortDropdown, fsActiveCount, type FsField, type FsValues } from "@/components/FilterSheet";
 import { ADD_CATEGORIES } from "@/lib/catalog";
@@ -105,16 +104,10 @@ function DatabasePageInner() {
   const [loadingMore, setLoadingMore] = useState(false);
   // Tagged with the search + category it answers, so a stale answer never shows.
   const [elsewhere, setElsewhere] = useState<{ key: string; list: { id: string; label: string; n: number }[] }>({ key: "", list: [] });
-  const [guidelines, setGuidelines] = useState(false);
 
-  // The mobile AppBar's red + lands here as /db?add=1 → the contribution rules gate.
+  // Old links to /db?add=1 (the phone header's + used it) go to the add flow.
   const addFlag = searchParams.get("add") === "1";
-  const [prevAddFlag, setPrevAddFlag] = useState(false);
-  if (addFlag !== prevAddFlag) {
-    setPrevAddFlag(addFlag);
-    if (addFlag) setGuidelines(true);
-  }
-  useEffect(() => { if (addFlag) router.replace("/db", { scroll: false }); }, [addFlag, router]);
+  useEffect(() => { if (addFlag) router.replace("/add/database"); }, [addFlag, router]);
 
   // Category: last pick (localStorage), else your first interest, else Action Figures.
   // Read after mount so server and client render the same first frame.
@@ -243,8 +236,12 @@ function DatabasePageInner() {
 
   return (
     <div className="w-full max-w-[680px] flex flex-col">
-      <div className="hidden lg:block" style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 21, letterSpacing: "-0.03em", padding: "16px 16px 0" }}>
-        Database
+      {/* Desktop has no header +, so the title row carries Add item (phones use the AppBar's). */}
+      <div className="hidden lg:flex" style={{ alignItems: "center", justifyContent: "space-between", padding: "16px 16px 0" }}>
+        <span style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 21, letterSpacing: "-0.03em" }}>Database</span>
+        <button type="button" onClick={() => router.push("/add/database")} style={{ display: "inline-flex", alignItems: "center", gap: 6, height: 38, padding: "0 14px", borderRadius: 10, border: "none", background: "var(--stamp-red)", color: "var(--paper)", cursor: "pointer", fontFamily: "var(--font-body)", fontSize: 13, fontWeight: 700 }}>
+          <Plus size={15} strokeWidth={2.4} /> Add an item
+        </button>
       </div>
 
       <button type="button" onClick={() => setInfoOpen(true)} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, width: "calc(100% - 32px)", margin: "10px 16px 0", padding: 0, border: "none", background: "none", cursor: "pointer", fontFamily: "var(--font-body)", fontSize: 12.5, color: "var(--ink-faint)" }}>
@@ -324,7 +321,7 @@ function DatabasePageInner() {
       <div style={{ margin: "10px 16px 24px", padding: "16px 16px 15px", borderRadius: 14, border: "1px dashed var(--border-strong)", background: "var(--paper-soft)", textAlign: "center" }}>
         <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 14.5, letterSpacing: "-0.01em" }}>Can&rsquo;t find what you&rsquo;re looking for?</div>
         <div style={{ fontSize: 12.5, color: "var(--ink-faint)", marginTop: 4, lineHeight: 1.45 }}>Add it to the database and earn XP once it&rsquo;s reviewed.</div>
-        <button type="button" onClick={() => setGuidelines(true)} style={{ display: "inline-flex", alignItems: "center", gap: 6, height: 38, padding: "0 16px", marginTop: 12, borderRadius: 10, border: "none", background: "var(--stamp-red)", cursor: "pointer", fontFamily: "var(--font-body)", fontSize: 13, fontWeight: 700, color: "#fff", letterSpacing: "-0.01em" }}>
+        <button type="button" onClick={() => router.push("/add/database")} style={{ display: "inline-flex", alignItems: "center", gap: 6, height: 38, padding: "0 16px", marginTop: 12, borderRadius: 10, border: "none", background: "var(--stamp-red)", cursor: "pointer", fontFamily: "var(--font-body)", fontSize: 13, fontWeight: 700, color: "#fff", letterSpacing: "-0.01em" }}>
           <Plus size={15} strokeWidth={2.4} />Add an item
         </button>
       </div>
@@ -340,7 +337,6 @@ function DatabasePageInner() {
       )}
       {infoOpen && <DbInfoSheet onClose={() => setInfoOpen(false)} />}
       {pricing && <PaidPriceSheet title={pricing.title} busy={pricingBusy} onClose={() => setPricing(null)} onConfirm={(r) => addWithPrice(pricing, r)} />}
-      {guidelines && <ContributeGuidelines onCancel={() => setGuidelines(false)} onAccept={() => router.push("/add/database")} />}
     </div>
   );
 }

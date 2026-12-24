@@ -3,7 +3,7 @@
 import { StickyDetailBar } from "@/components/StickyDetailBar";
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Flag, PlusCircle, Star } from "lucide-react";
+import { Clock, Flag, PlusCircle, Star } from "lucide-react";
 import { api } from "@/lib/api";
 import { useUser } from "@/lib/auth-context";
 import { fireToast, fireXpToast } from "@/components/gamification";
@@ -204,6 +204,16 @@ export default function DbEntryPage() {
           // v8 pushes the full db-people SCREEN (ExploreView.jsx:529), not a modal.
           stats={{ owners: entry.collectors_count, wishlisted: entry.wishlists_count, onOpen: (m) => router.push(`/db/${encodeURIComponent(entry.sku)}/people?mode=${m}`) }}
           about={{ description: entry.description, brand: entry.brand, year: entry.year }}
+          // Where a new entry lands after submit: what happens next (scan design 2026-12-24).
+          ownershipCard={ownPending ? (
+            <div style={{ display: "flex", gap: 12, margin: "2px 0 14px", padding: "13px 14px", borderRadius: 14, background: "var(--verified-teal-soft)" }}>
+              <Clock size={18} style={{ color: "var(--forest)", flexShrink: 0, marginTop: 1 }} />
+              <div>
+                <div style={{ fontSize: 14.5, fontWeight: 700 }}>Under review · +50 XP</div>
+                <div style={{ fontSize: 13, color: "var(--ink-soft)", marginTop: 2, lineHeight: 1.45 }}>You&rsquo;ll earn the XP once it&rsquo;s reviewed. Until then you can still edit or delete it.</div>
+              </div>
+            </div>
+          ) : undefined}
           rating={{ sku: entry.sku, initial: rating }}
           sku={entry.sku}
           details={{ category: entry.category, brand: entry.brand, fields: entry.fields ?? {} }}

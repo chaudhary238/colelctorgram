@@ -171,11 +171,14 @@ async def resolve_or_create(
     cover_url: Optional[str] = None,
     description: Optional[str] = None,
     fields: Optional[dict] = None,
+    confirmed_new: bool = False,
 ) -> tuple[str, int, bool]:
     """Resolve a free-text add to a catalogue SKU.
 
     Returns (sku, xp_awarded, matched_existing):
       • strong match (>= MATCH_HIGH) → link to it, 0 XP, matched=True
+      • `confirmed_new` (the user saw the close matches and said "not mine") → never link;
+        the reviewer still gets the possible-duplicate check
       • else                        → create a NEW live entry, +50 XP (deduped), matched=False
 
     Creating a new entry REQUIRES `cover_url` — the mandatory shared reference image
@@ -185,7 +188,7 @@ async def resolve_or_create(
     cat = category or "figures"
     q_norm = norm_title(title)
 
-    match = await best_match(db, cat, q_norm, min_score=MATCH_HIGH)
+    match = None if confirmed_new else await best_match(db, cat, q_norm, min_score=MATCH_HIGH)
     if match:
         entry, _score = match
         return entry.sku, 0, True

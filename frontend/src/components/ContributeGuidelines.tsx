@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Button } from "@/components/ui";
 
 /**
@@ -10,7 +11,12 @@ import { Button } from "@/components/ui";
  * Copy is verbatim from v7 — it sets the reactive-moderation expectations the backend
  * actually implements (trust-by-default publish, reports queue, XP dedupe per SKU).
  */
-export function ContributeGuidelines({ onAccept, onCancel }: { onAccept: () => void; onCancel: () => void }) {
+export function ContributeGuidelines({ onAccept, onCancel, askAgain = false }: {
+  onAccept: (hideNextTime: boolean) => void; onCancel: () => void;
+  /** First-time gate: offer "Don't show me again" (scan design 2026-12-24). */
+  askAgain?: boolean;
+}) {
+  const [hide, setHide] = useState(true);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ padding: 20 }}>
       {/* DV8 — the backdrop does NOT dismiss: the rules are the point of this gate, so
@@ -58,9 +64,17 @@ export function ContributeGuidelines({ onAccept, onCancel }: { onAccept: () => v
           </ul>
         </div>
 
-        <div style={{ flexShrink: 0, display: "flex", gap: 10, padding: "14px 22px 20px", borderTop: "1px solid var(--border)" }}>
-          <Button variant="secondary" style={{ flex: 1, justifyContent: "center" }} onClick={onCancel}>Cancel</Button>
-          <Button variant="dark" style={{ flex: 1, justifyContent: "center" }} onClick={onAccept}>Accept</Button>
+        <div style={{ flexShrink: 0, padding: "14px 22px 20px", borderTop: "1px solid var(--border)" }}>
+          {askAgain && (
+            <label style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14, cursor: "pointer", fontSize: 14, fontWeight: 600 }}>
+              <input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} style={{ width: 20, height: 20, accentColor: "var(--stamp-red)" }} />
+              Don&rsquo;t show me again
+            </label>
+          )}
+          <div style={{ display: "flex", gap: 10 }}>
+            <Button variant="secondary" style={{ flex: 1, justifyContent: "center" }} onClick={onCancel}>{askAgain ? "Cancel" : "Close"}</Button>
+            <Button variant="dark" style={{ flex: 1, justifyContent: "center" }} onClick={() => onAccept(askAgain && hide)}>Accept</Button>
+          </div>
         </div>
       </div>
     </div>

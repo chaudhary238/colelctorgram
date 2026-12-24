@@ -42,7 +42,7 @@ const CREATE_ACTIONS: Record<string, { href: string; label: string }> = {
   "/feed": { href: "/compose?type=post", label: "Create post" },
   "/community": { href: "/compose?type=post", label: "Create post" },
   "/market": { href: "/add/catalogue", label: "Create listing" },
-  "/db": { href: "/db?add=1", label: "Add item" },
+  "/db": { href: "/add/database", label: "Add item" },
   "/events": { href: "/events/new", label: "List an event" },
   "/profile": { href: "/db", label: "Add item" },
 };
