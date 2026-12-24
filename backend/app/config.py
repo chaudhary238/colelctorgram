@@ -75,9 +75,15 @@ class Settings(BaseSettings):
     # Expo Push
     expo_push_url: str = "https://exp.host/--/api/v2/push/send"
 
-    # AI scan (Add to database). Off until a key is set; the rest of the app is unaffected.
+    # AI providers (services/llm.py). Set the ones you use.
     anthropic_api_key: str = ""
+    openai_api_key: str = ""
+    gemini_api_key: str = ""
+
+    # AI scan (Add to database). Off until the chosen model's provider has a key.
+    # Any claude-…, gpt-… or gemini-… model; backups are comma separated, tried in order.
     scan_model: str = "claude-opus-5-6"
+    scan_backup_models: str = ""
     scan_free_tokens: int = 10  # once per account
     scan_daily_cap: int = 300   # all users together, so a bug or abuse can't run up the bill
     # Development only: canned scan results and pretend payments, for clicking through the flow.
@@ -94,8 +100,13 @@ class Settings(BaseSettings):
         return self.scan_demo and self.app_env == "development"
 
     @property
+    def scan_models(self) -> list[str]:
+        return [m.strip() for m in (self.scan_model + "," + self.scan_backup_models).split(",") if m.strip()]
+
+    @property
     def scan_enabled(self) -> bool:
-        return self.demo_scans or bool(self.anthropic_api_key)
+        from app.services.llm import usable
+        return self.demo_scans or bool(usable(self.scan_models))
 
     @property
     def payments_enabled(self) -> bool:

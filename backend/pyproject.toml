@@ -26,8 +26,10 @@ dependencies = [
     "boto3>=1.34",                   # S3-compat for R2
     "pillow>=10.4",                  # pHash / watermark
     "imagehash>=4.3",
-    # AI scan (services/scan.py)
+    # AI providers (services/llm.py)
     "anthropic>=2.25,<3",
+    "openai>=3.76,<4",
+    "google-genai>=3.12,<4",
     # Validation / utils
     "python-multipart>=0.0.9",
     "email-validator>=2.2",

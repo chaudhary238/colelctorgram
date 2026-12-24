@@ -4,7 +4,6 @@ The model only proposes. Every value is matched to catalogue_fields.json here, s
 unlisted reaches a filter field. Price and description are never filled (founder design).
 """
 import asyncio
-import base64
 import io
 import json
 import re
@@ -14,6 +13,7 @@ from functools import lru_cache
 from PIL import Image, ImageOps
 
 from app.config import settings
+from app.services import llm
 from app.services.catalogue import CATALOGUE_CATEGORIES
 from app.services.catalogue_fields import OTHER, _exact, fields_for
 from app.services.media import MEDIA_LOCAL_DIR, _r2_client
@@ -89,7 +89,7 @@ def _system() -> str:
         "Set identified=false when you cannot tell which specific product it is: blurred, no collectible, "
         "several unrelated items, or only a guess at the character.\n"
         "title: the official product name with its line or series, as the maker writes it.\n"
-        "category: one of " + ", ".join(CATS) + ".\n"
+        "category: one of " + ", ".join(CATS) + ", or none when not identified.\n"
         "Fill only the fields listed for that category. Copy the option exactly when one fits. If none fits, "
         "write the real name you can read. Leave a field as an empty string when the photo does not show it "
         "and you are not certain: an empty field is better than a wrong one. Fields of other categories stay empty.\n"
@@ -106,7 +106,7 @@ def _schema() -> dict:
         "properties": {
             "identified": {"type": "boolean"},
             "title": text,
-            "category": {"type": "string", "enum": [*CATS, ""]},
+            "category": {"type": "string", "enum": [*CATS, "none"]},
             "fields": {"type": "object", "additionalProperties": False, "required": FIELD_IDS,
                        "properties": {f: text for f in FIELD_IDS}},
         },
@@ -114,39 +114,11 @@ def _schema() -> dict:
 
 
 async def _ask(image: bytes) -> Reading:
-    import anthropic  # only needed when scanning is switched on
-
-    kwargs: dict = {}
-    if settings.scan_model.startswith(("claude-opus-5", "claude-sonnet-5")):
-        # A photo wrongly declined by the model's safety check is retried on another model.
-        kwargs = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
     try:
-        async with anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key, timeout=40.0, max_retries=1) as client:
-            res = await client.beta.messages.create(
-                model=settings.scan_model,
-                max_tokens=6000,
-                system=[{"type": "text", "text": _system(), "cache_control": {"type": "ephemeral"}}],
-                output_config={"effort": "low", "format": {"type": "json_schema", "schema": _schema()}},
-                messages=[{"role": "user", "content": [
-                    {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": base64.standard_b64encode(image).decode()}},
-                    {"type": "text", "text": "Identify this item."},
-                ]}],
-                **kwargs,
-            )
-    except anthropic.APIError as e:
+        a = await llm.ask(settings.scan_models, system=_system(), prompt="Identify this item.", schema=_schema(), image=image)
+    except llm.LLMError as e:
         raise ScanError("Scanning isn't available right now. Please try again in a minute.") from e
-    usage = {
-        "model": res.model,
-        "input_tokens": (res.usage.input_tokens or 0) + (res.usage.cache_read_input_tokens or 0) + (res.usage.cache_creation_input_tokens or 0),
-        "output_tokens": res.usage.output_tokens,
-    }
-    text = next((b.text for b in reversed(res.content) if b.type == "text"), "")
-    if res.stop_reason != "end_turn" or not text:
-        raise ScanError("The scan didn't finish. Please try again.")
-    try:
-        return interpret(json.loads(text), **usage)
-    except (ValueError, TypeError, AttributeError) as e:
-        raise ScanError("The scan didn't finish. Please try again.") from e
+    return interpret(a.data, model=a.model, input_tokens=a.input_tokens, output_tokens=a.output_tokens)
 
 
 def interpret(raw: dict, **usage) -> Reading:
@@ -156,8 +128,9 @@ def interpret(raw: dict, **usage) -> Reading:
     if not raw.get("identified") or not title or cat not in CATALOGUE_CATEGORIES:
         return Reading(False, **usage)
     attrs: dict[str, str] = {}
+    fields = raw.get("fields") if isinstance(raw.get("fields"), dict) else {}
     for f in fields_for(cat):
-        v = str((raw.get("fields") or {}).get(f["id"]) or "").strip()[:120]
+        v = str(fields.get(f["id"]) or "").strip()[:120]
         if not v or v.lower() in ("other", "unknown", "n/a", "none"):
             continue
         if cat == "tcg" and f["id"] == "set":

@@ -26,6 +26,8 @@ GOKU = {"identified": True, "title": "S.H.Figuarts Goku Ultra Instinct", "catego
 def ai(monkeypatch, tmp_path):
     """Scanning on, storage in a temp folder, the model replaced by `ai.reply`."""
     monkeypatch.setattr(settings, "anthropic_api_key", "test")
+    monkeypatch.setattr(settings, "scan_model", "claude-opus-5-6")
+    monkeypatch.setattr(settings, "scan_backup_models", "")
     monkeypatch.setattr(settings, "scan_demo", False)
     monkeypatch.setattr(settings, "r2_access_key_id", "")
     monkeypatch.setattr(scanner, "MEDIA_LOCAL_DIR", tmp_path)
