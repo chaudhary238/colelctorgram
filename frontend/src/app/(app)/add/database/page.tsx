@@ -40,7 +40,7 @@ import { track } from "@/lib/analytics";
 import { DetailHeader } from "@/components/DetailHeader";
 import { ProductPhoto, SectionLabel } from "@/components/ui";
 import { ImageUploader } from "@/components/ImageUploader";
-import { DbFieldInputs, dbFieldsPayload, dbMissing, type DbAttrs } from "@/components/DbFieldInputs";
+import { DbFieldInputs, dbFieldsPayload, dbMissing, dbValue, type DbAttrs } from "@/components/DbFieldInputs";
 import { fireToast } from "@/components/gamification";
 import { ADD_CATEGORIES } from "@/lib/catalog";
 
@@ -102,10 +102,10 @@ export default function AddToDatabasePage() {
       const item = await api.post<{ id: string; sku?: string | null; db_new_xp?: number; catalogue_matched?: boolean }>("/items", {
         custom_title: title.trim(),
         // Brand column: the listed brand, the typed new one, or (TCG) the game.
-        brand: cat === "tcg" ? attrs.game : attrs.brand === "Other" ? attrs.brand__new || "Other" : attrs.brand,
+        brand: dbValue(attrs, cat === "tcg" ? "game" : "brand"),
         category: cat,
         // Legacy scale column only for a real ratio (the field itself is in `fields`).
-        scale: attrs.scale && /^1\/\d+$/.test(attrs.scale) ? attrs.scale : null,
+        scale: /^1\/\d+$/.test(dbValue(attrs, "scale")) ? dbValue(attrs, "scale") : null,
         description: desc.trim(),
         fields: dbFieldsPayload(cat, attrs),
         // Seeds catalogue.est_retail_price on a NEW entry (public fact, not a purchase price).

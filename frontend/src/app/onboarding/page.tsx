@@ -23,7 +23,7 @@ const CATEGORIES = [
   { id: "diecast", label: "Diecast" },
   { id: "kits", label: "Model Kits & Lego" },
   { id: "designer", label: "Designer Toys & Blind Boxes" },
-  { id: "tcg", label: "Trading Cards (TCG)" },
+  { id: "tcg", label: "TCG" },
 ];
 
 // Sub-interest chip rows removed per DV8_DESIGN_GAPS ("Step 1: v8 has NO

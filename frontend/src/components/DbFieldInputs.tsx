@@ -2,16 +2,17 @@
 
 /**
  * v9 add-to-database fields (design_v9 DbSchema.jsx DbAttrFields / DbSearchPicker).
- * Every field of the category is mandatory. Short lists are a select with "Other — not
- * listed"; long lists (Brand, Line, Franchise…) open a searchable list — the first 8 show
- * as "Popular", typing filters all, and no match offers "Add 'x' as a new brand", which is
- * stored as Other (clean filters) with the typed text kept for the reviewer (`_new`).
+ * Every field of the category is mandatory. Short lists are a select; long lists (Brand,
+ * Franchise…) open a searchable list — the first 8 show as "Popular", typing filters all.
+ * Every list ends with "Other (not listed)", the ONLY way to add a new value (19 Dec): it
+ * opens a required name box. Stored as Other (clean filters) with the typed text kept for
+ * the reviewer (`_new`).
  * Conditional fields (Grade for Gunpla, LEGO theme, Rarity for singles) appear when they apply.
  * TCG Set is free text — its list is data-driven (founder 2026-12-17).
  */
 
 import { useState } from "react";
-import { Check, Plus, Search, X } from "lucide-react";
+import { Check, Search, X } from "lucide-react";
 import { SectionLabel } from "@/components/ui";
 import { fieldApplies, fieldDefs } from "@/lib/catalogueFields";
 import type { FsValues } from "@/components/FilterSheet";
@@ -34,7 +35,18 @@ export function dbFormFields(category: string, attrs: DbAttrs) {
 
 /** Field ids still missing a value. */
 export function dbMissing(category: string, attrs: DbAttrs): string[] {
-  return dbFormFields(category, attrs).filter((f) => !(attrs[f.id] ?? "").trim()).map((f) => f.id);
+  return dbFormFields(category, attrs)
+    .filter((f) => !dbValue(attrs, f.id) || (needsName(category, f.id, attrs) && !(attrs[`${f.id}__new`] ?? "").trim()))
+    .map((f) => f.id);
+}
+
+/** "Other" picked from a list, so its name must be typed (TCG Set is free text already). */
+const needsName = (category: string, id: string, attrs: DbAttrs) =>
+  attrs[id] === "Other" && !(category === "tcg" && id === "set");
+
+/** What the field says: the typed name when "Other" is picked, else the picked option. */
+export function dbValue(attrs: DbAttrs, id: string): string {
+  return (attrs[id] === "Other" ? (attrs[`${id}__new`] ?? "").trim() || "Other" : attrs[id] ?? "").trim();
 }
 
 /** → the `fields` payload for POST /items ({…, _new: {…}}). */
@@ -52,16 +64,16 @@ export function dbFieldsPayload(category: string, attrs: DbAttrs): Record<string
   return out;
 }
 
-function SearchPicker({ label, opts, value, typed, bad, onPick, onAdd }: {
+function SearchPicker({ label, opts, value, typed, bad, onPick, onOther }: {
   label: string; opts: string[]; value: string; typed: string; bad: boolean;
-  onPick: (o: string) => void; onAdd: (t: string) => void;
+  onPick: (o: string) => void; onOther: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const qq = q.trim().toLowerCase();
   const list = qq ? opts.filter((o) => o.toLowerCase().includes(qq)) : opts.slice(0, 8);
-  const exact = !!qq && opts.some((o) => o.toLowerCase() === qq);
-  const shown = value === "Other" ? typed : value;
+  const isOther = value === "Other";
+  const shown = isOther ? typed || "Other" : value;
   const noun = label.toLowerCase();
   const row: React.CSSProperties = { display: "flex", alignItems: "center", gap: 10, width: "100%", minHeight: 44, padding: "0 13px", border: "none", borderTop: "1px solid var(--border)", background: "none", cursor: "pointer", fontFamily: "var(--font-body)", fontSize: 14, textAlign: "left", color: "var(--ink)" };
   return (
@@ -70,7 +82,7 @@ function SearchPicker({ label, opts, value, typed, bad, onPick, onAdd }: {
         style={{ ...box(bad, open), display: "flex", alignItems: "center", gap: 8, cursor: "pointer", textAlign: "left", color: shown ? "var(--ink)" : "var(--ink-faint)" }}>
         <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {shown || `Select ${noun}`}
-          {shown && value === "Other" ? <span style={{ fontSize: 11.5, color: "var(--ink-faint)", marginLeft: 6 }}>new · goes to review</span> : null}
+          {isOther && typed ? <span style={{ fontSize: 11.5, color: "var(--ink-faint)", marginLeft: 6 }}>new · goes to review</span> : null}
         </span>
         <Search size={16} style={{ color: "var(--ink-faint)", flexShrink: 0 }} />
       </button>
@@ -91,11 +103,11 @@ function SearchPicker({ label, opts, value, typed, bad, onPick, onAdd }: {
               </button>
             ))}
             {!qq && opts.length > 8 && <div style={{ ...row, cursor: "default", fontSize: 12, color: "var(--ink-faint)" }}>Type to search all {opts.length}</div>}
-            {qq && !exact && (
-              <button type="button" onClick={() => { onAdd(q.trim()); setOpen(false); setQ(""); }} style={{ ...row, color: "var(--stamp-red-ink)", fontWeight: 700 }}>
-                <Plus size={16} /><span style={{ flex: 1 }}>Add &ldquo;{q.trim()}&rdquo; as a new {noun}</span>
-              </button>
-            )}
+            {qq && !list.length && <div style={{ ...row, cursor: "default", fontSize: 12.5, color: "var(--ink-faint)" }}>No {noun} matches &ldquo;{q.trim()}&rdquo;. Pick Other below and type it.</div>}
+            <button type="button" onClick={() => { onOther(); setOpen(false); setQ(""); }}
+              style={{ ...row, fontWeight: isOther ? 700 : 400, color: isOther ? "var(--stamp-red-ink)" : "var(--ink)" }}>
+              <span style={{ flex: 1 }}>Other (not listed)</span>{isOther && <Check size={15} />}
+            </button>
           </div>
         </div>
       )}
@@ -119,8 +131,7 @@ export function DbFieldInputs({ category, attrs, setAttrs, tried }: {
   return <>
     {dbFormFields(category, attrs).map((f) => {
       const bad = tried && miss.includes(f.id);
-      const opts = f.options.filter((o) => o !== "Other" && !o.startsWith("Original / Other"));
-      const otherVal = f.options.find((o) => o === "Other" || o.startsWith("Original / Other")) ?? "Other";
+      const opts = f.options.filter((o) => o !== "Other");
       return (
         <div key={f.id} style={{ marginTop: 18 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -133,14 +144,18 @@ export function DbFieldInputs({ category, attrs, setAttrs, tried }: {
           ) : opts.length > 10 ? (
             <SearchPicker label={f.label} opts={opts} value={attrs[f.id] ?? ""} typed={attrs[`${f.id}__new`] ?? ""} bad={bad}
               onPick={(o) => set(f.id, o)}
-              onAdd={(t) => setAttrs((a) => ({ ...a, [f.id]: otherVal, [`${f.id}__new`]: t }))} />
+              onOther={() => set(f.id, "Other")} />
           ) : (
             <select value={attrs[f.id] ?? ""} onChange={(e) => set(f.id, e.target.value)} aria-label={f.label}
               style={{ ...box(bad), color: attrs[f.id] ? "var(--ink)" : "var(--ink-faint)" }}>
               <option value="">Select {f.label.toLowerCase()}</option>
               {opts.map((o) => <option key={o} value={o}>{o}</option>)}
-              <option value={otherVal}>Other — not listed</option>
+              <option value="Other">Other (not listed)</option>
             </select>
+          )}
+          {needsName(category, f.id, attrs) && (
+            <input value={attrs[`${f.id}__new`] ?? ""} onChange={(e) => { const t = e.target.value; setAttrs((a) => ({ ...a, [`${f.id}__new`]: t })); }}
+              maxLength={120} placeholder={`Enter ${f.label.toLowerCase()}`} aria-label={`Other ${f.label.toLowerCase()}`} style={{ ...box(bad), marginTop: 8 }} />
           )}
         </div>
       );

@@ -462,6 +462,17 @@ async def get_item(
             # 404 (not 403) so a private item is indistinguishable from a missing one.
             raise HTTPException(status_code=404, detail="Item not found")
 
+    # A private collection hides its items here too, except a copy that is up for sale
+    # (its listing is public in Market).
+    if item.user_id != current_user.id:
+        from app.models.listing import Listing
+        from app.routers.users import collection_hidden  # local import — avoids a router cycle
+        holder = await db.get(User, item.user_id)
+        if holder and await collection_hidden(db, current_user, holder) and not await db.scalar(
+            select(Listing.id).where(Listing.item_id == item.id, Listing.status == "available").limit(1)
+        ):
+            raise HTTPException(status_code=404, detail="Item not found")
+
     photos = (await db.execute(select(ItemPhoto).where(ItemPhoto.item_id == item.id))).scalars().all()
     # DV6-13 — privacy: a non-owner only sees the owner's PUBLIC photos.
     is_owner = item.user_id == current_user.id

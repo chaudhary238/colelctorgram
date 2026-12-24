@@ -84,10 +84,9 @@ class ProfileOut(BaseModel):
     # admin flag — the frontend /admin gate keys off this (data access is still
     # enforced server-side via get_current_admin)
     is_admin: Optional[bool] = None
-    # Per-view collection visibility (eye toggle) — {grid,chart,calendar: public|private}.
-    # Populated for ALL viewers (not nulled for non-owners) so the client can hide
-    # views the owner marked private.
-    collection_view_privacy: dict = {}
+    # True when THIS viewer may not see the collection (always False for the owner):
+    # the client shows one lock card in place of value, items and tabs.
+    collection_hidden: bool = False
 
     model_config = {"from_attributes": True}
 
@@ -104,23 +103,9 @@ DEFAULT_PRIVACY_PREFS = {
     "wishlist": "followers",   # public | followers | private
     "show_online": True,
 }
-# Per-view collection visibility (the profile Collection "eye" toggle). The grid/
-# chart/calendar views all render from the same /collection items, so this is a
-# display choice the owner makes — stored under privacy_prefs.collection_views and
-# returned to ALL viewers so the client hides views the owner marked private.
-DEFAULT_COLLECTION_VIEWS = {"grid": "public", "chart": "public", "calendar": "public",
-                            # v9 My Space adds List and Shelf views (each its own setting).
-                            "list": "public", "shelf": "public",
-                            # QA #19 — the profile Posts tab gets the same eye toggle;
-                            # unlike the display-only collection gate this one is
-                            # enforced server-side in get_user_posts.
-                            "posts": "public"}
-
-
-def _collection_views(user: User) -> dict:
-    stored = (user.privacy_prefs or {}).get("collection_views") or {}
-    return {**DEFAULT_COLLECTION_VIEWS,
-            **{k: v for k, v in stored.items() if k in DEFAULT_COLLECTION_VIEWS}}
+# Who can see the collection (design v9, 19 Dec): ONE setting for all of it, edited by
+# the My Space eye button and Settings > "Who can see my collection".
+COLLECTION_VISIBILITY = ("public", "followers", "private")
 
 
 def _fill_pref_defaults(out: "ProfileOut") -> "ProfileOut":
@@ -219,7 +204,6 @@ def _analytics_group(user: User) -> str | None:
 @router.get("/me", response_model=ProfileOut)
 async def get_me(current_user: User = Depends(get_current_user_unverified)):
     out = _fill_pref_defaults(ProfileOut.model_validate(current_user))
-    out.collection_view_privacy = _collection_views(current_user)
     out.analytics_group = _analytics_group(current_user)
     out.analytics = out.analytics_group is not None
     return out
@@ -379,6 +363,8 @@ async def edit_me(
     current_user: User = Depends(get_current_user),
 ):
     patch = body.model_dump(exclude_none=True)
+    if patch.get("privacy_portfolio", "public") not in COLLECTION_VISIBILITY:
+        raise HTTPException(status_code=422, detail="Choose public, followers or private")
     # DV8 — editable @username: normalized, format-checked, unique. Changing it
     # changes profile URLs; the client warns, the server just enforces.
     if "handle" in patch:
@@ -398,38 +384,6 @@ async def edit_me(
     # XP: +50 one-time once all 5 profile steps are filled (GM-05, dedup'd).
     await maybe_award_profile_complete(db, current_user)
     out = _fill_pref_defaults(ProfileOut.model_validate(current_user))
-    out.collection_view_privacy = _collection_views(current_user)
-    out.analytics_group = _analytics_group(current_user)
-    out.analytics = out.analytics_group is not None
-    return out
-
-
-class CollectionViewPrivacyBody(BaseModel):
-    view: str         # grid | chart | calendar
-    visibility: str   # public | private
-
-
-@router.patch("/me/collection-privacy", response_model=ProfileOut)
-async def set_collection_view_privacy(
-    body: CollectionViewPrivacyBody,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """Toggle one Collection view (grid/chart/calendar) public/private (the eye icon)."""
-    if body.view not in DEFAULT_COLLECTION_VIEWS:
-        raise HTTPException(status_code=400, detail="invalid view")
-    if body.visibility not in ("public", "private"):
-        raise HTTPException(status_code=400, detail="invalid visibility")
-    # JSONB must be reassigned (not mutated in place) for SQLAlchemy to flag it dirty.
-    prefs = dict(current_user.privacy_prefs or {})
-    views = dict(prefs.get("collection_views") or {})
-    views[body.view] = body.visibility
-    prefs["collection_views"] = views
-    current_user.privacy_prefs = prefs
-    db.add(current_user)
-    await db.flush()
-    out = _fill_pref_defaults(ProfileOut.model_validate(current_user))
-    out.collection_view_privacy = _collection_views(current_user)
     out.analytics_group = _analytics_group(current_user)
     out.analytics = out.analytics_group is not None
     return out
@@ -448,10 +402,7 @@ async def get_profile(
 
     out = ProfileOut.model_validate(user)
     is_self = bool(viewer and viewer.id == user.id)
-    # Per-view collection visibility is returned to everyone (it only tells the
-    # client which views to render; the underlying items are already item-level
-    # privacy-filtered in /collection).
-    out.collection_view_privacy = _collection_views(user)
+    out.collection_hidden = await collection_hidden(db, viewer, user)
 
     # Vouch counts (social endorsements + trade vouches both count toward trust).
     out.vouches_received_count = await db.scalar(
@@ -812,8 +763,8 @@ async def get_user_posts(
         raise HTTPException(status_code=404, detail="User not found")
 
     is_owner = bool(current_user and current_user.id == target_user.id)
-    # QA #19 — Posts tab honours the owner's eye toggle, enforced here.
-    if not is_owner and _collection_views(target_user).get("posts") == "private":
+    # Design v9 (founder 2026-12-22) — a private collection hides every tab, Posts included.
+    if await collection_hidden(db, current_user, target_user):
         return {"page": page, "items": []}
 
     stmt = (
@@ -836,6 +787,23 @@ async def get_user_posts(
     from app.routers.feed import serialize_posts
     items = await serialize_posts(db, posts, current_user)
     return {"page": page, "items": items}
+
+
+async def collection_hidden(db: AsyncSession, viewer: Optional[User], owner: User) -> bool:
+    """Whether `viewer` is barred from `owner`'s collection (privacy_portfolio)."""
+    if viewer and viewer.id == owner.id:
+        return False
+    if owner.privacy_portfolio == "public":
+        return False
+    if owner.privacy_portfolio != "followers" or not viewer:
+        return True  # "private", and anything unrecognised
+    return not await db.scalar(
+        select(Follow.follower_id).where(
+            Follow.following_type == "user",
+            Follow.follower_id == viewer.id,
+            Follow.following_id == owner.id,
+        ).limit(1)
+    )
 
 
 async def _wishlist_hidden(db: AsyncSession, viewer: Optional[User], target_user: User) -> bool:
@@ -873,6 +841,9 @@ async def get_collection(
     target_user = target.scalar_one_or_none()
     if not target_user:
         raise HTTPException(status_code=404, detail="User not found")
+
+    if await collection_hidden(db, viewer, target_user):
+        return {"page": page, "portfolio": None, "items": []}
 
     # Wishlist visibility (DF-23): public | followers | private. Owned/pre-order
     # items are unaffected — only the wishlist is gated for non-owners.

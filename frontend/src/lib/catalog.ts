@@ -35,7 +35,7 @@ export const ADD_CATEGORIES = [
   { id: "diecast", label: "Diecast", chipLabel: "Diecast", short: "Diecast" },
   { id: "kits", label: "Model Kits & Lego", chipLabel: "Model Kits & Lego", short: "Model Kits" },
   { id: "designer", label: "Designer Toys & Blind Boxes", chipLabel: "Designer Toys & Blind Boxes", short: "Designer Toys" },
-  { id: "tcg", label: "Trading Cards (TCG)", chipLabel: "Trading Cards (TCG)", short: "TCG" },
+  { id: "tcg", label: "TCG", chipLabel: "TCG", short: "TCG" },
 ] as const;
 
 // Per-category scale options (designer + tcg use no scale — null).

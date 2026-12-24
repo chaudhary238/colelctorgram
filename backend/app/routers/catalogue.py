@@ -5,7 +5,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import literal, case, select, or_, func
+from sqlalchemy import literal, case, select, and_, or_, func
 
 from app.database import get_db
 from app.dependencies import get_current_user
@@ -571,7 +571,7 @@ async def catalogue_people(
     """Who owns / has wishlisted this entry (DV7-02, design_v7 DbPeopleList) — the
     Database detail page's shelf-count row is tappable and opens this list.
 
-    Owners are public (they're on someone's public shelf). Wishlists respect the
+    People whose collection the caller can't see are left out. Wishlists also respect the
     owner's wishlist privacy: `private` hides them, `followers` only shows people the
     caller follows — same rule as GET /users/{handle}/collection.
     """
@@ -592,6 +592,15 @@ async def catalogue_people(
             Item.status.in_(statuses),
             Item.privacy == "public",
             User.is_suspended == False,  # noqa: E712
+            # Same rule as users.collection_hidden, in SQL so paging stays correct.
+            or_(
+                User.id == current_user.id,
+                User.privacy_portfolio == "public",
+                and_(User.privacy_portfolio == "followers", User.id.in_(
+                    select(Follow.following_id).where(
+                        Follow.follower_id == current_user.id, Follow.following_type == "user")
+                )),
+            ),
         )
         .distinct()
         .order_by(User.followers_count.desc())

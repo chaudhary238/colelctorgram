@@ -1,13 +1,13 @@
 "use client";
 
 import { cdnImg, cdnSrcSet, SIZES } from "@/lib/cdn";
-import { Fragment, useEffect, useRef, useState, useCallback } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   LayoutGrid, BarChart3, CalendarDays, Eye, EyeOff, Clock,
-  MessageCircle, CirclePlus, ShieldCheck, Star, Camera, Lock,
-  MoreHorizontal, Check, Menu, SlidersHorizontal, List, Layers, Pin, ChevronDown, X, Share2,
+  MessageCircle, ShieldCheck, Star, Camera, Lock,
+  MoreHorizontal, Check, Menu, Plus, SlidersHorizontal, List, Layers, Pin, ChevronDown, X, Share2,
 } from "lucide-react";
 import { FilterSheet, AppliedFilterTags, SortDropdown, fsActiveCount, type FsField, type FsValues } from "@/components/FilterSheet";
 import { ShelfView, shelfItems } from "@/components/ShelfView";
@@ -52,8 +52,10 @@ interface ProfileUser {
   vouch_requested?: boolean;
   // Presence (DF-36a) — last_active_at, null when the profile hides it
   last_active_at?: string | null;
-  // Per-view Collection visibility (eye toggle) — {grid,chart,calendar: public|private}
-  collection_view_privacy?: Record<string, "public" | "private">;
+  /** This viewer may not see the collection (server-enforced; never true for the owner). */
+  collection_hidden?: boolean;
+  /** public | followers | private — owner only, null for visitors. */
+  privacy_portfolio?: string | null;
 }
 
 interface CollectionItem {
@@ -180,7 +182,7 @@ const SKU_CAT: Record<string, { key: string; label: string; tone: string }> = {
   KIT: { key: "kits", label: "Kits & Lego", tone: "forest" },
   DSN: { key: "designer", label: "Designer & Blind Boxes", tone: "plum" },
   DCS: { key: "diecast", label: "Diecast", tone: "teal" },
-  TCG: { key: "tcg", label: "Trading Cards", tone: "gold" },
+  TCG: { key: "tcg", label: "TCG", tone: "gold" },
 };
 function skuPrefix(sku: string | null): string {
   const m = (sku ?? "").match(/SKU-([A-Z]+)-/);
@@ -544,7 +546,7 @@ export function UserProfile({ handle, isOwn }: UserProfileProps) {
 
       {/* v9 [2]: ONE tab bar inside the collection (Owned · Wishlist · DB adds · Posts). */}
       <div style={{ padding: "16px 16px 28px" }}>
-        <CollectionTab items={collection} portfolio={portfolio} isOwn={isOwn} viewPrivacy={profile.collection_view_privacy} posts={posts} profile={profile} />
+        <CollectionTab items={collection} portfolio={portfolio} isOwn={isOwn} posts={posts} profile={profile} />
       </div>
 
       {/* Overlays */}
@@ -605,15 +607,13 @@ export function UserProfile({ handle, isOwn }: UserProfileProps) {
 
 /* ── Collection tab — design_v9 ProfileCollection.jsx (founder 2026-12-17) ──────────
    One sticky tab bar: Owned · Wishlist (owner) · DB adds · Posts. Above it the Portfolio
-   Value and Items pills (+ the finish meter). Below it, per tab: a view picker ("Grid ▾" →
-   "View as" sheet: Grid / List / Shelf / Chart — Shelf and Chart are Owned-only), solid red
-   Add item, and a "…" menu (PO Calendar, this view's public/private switch — on Posts the
-   Posts privacy switch, which we kept: QA #19). Grid/List get a results row (count · Clear ·
-   Filter · sort), removable filter tags, 24 per page with "Show N more". Long-press an owned
-   item to pin it (max 4, public); pins lead the grid and fill the Shelf.
-   The Share button arrives with the share cards. */
+   Value and Items pills, or the finish banner in their place while items are incomplete.
+   Toolbar (19 Dec): view picker ("View as": Grid / List / Shelf / Chart; Shelf and Chart are
+   Owned-only), PO Calendar, the private eye (hides the WHOLE collection, Posts included),
+   Share, Add item. Grid/List get a results row (count · Clear · Filter · sort), removable
+   filter tags, 24 per page with "Show N more". Long-press an owned item to pin it (max 4,
+   public); pins lead the grid and fill the Shelf. */
 type CollTab = "owned" | "wishlist" | "intel" | "posts";
-type VisKey = "grid" | "list" | "shelf" | "chart" | "calendar" | "posts";
 const COL_PAGE = 24;
 const COL_SORTS = [
   { id: "recent", label: "Recently added" },
@@ -655,20 +655,31 @@ function PinMark({ small }: { small?: boolean }) {
 const statusOf = (i: CollectionItem) =>
   isSoldItem(i) ? "sold" : i.listing_status === "available" ? "listed" : i.status === "preorder" ? "preorder" : "inhand";
 
-function CollectionTab({ items, portfolio, isOwn, viewPrivacy, posts, profile }: {
+function CollectionTab({ items, portfolio, isOwn, posts, profile }: {
   items: CollectionItem[] | null; portfolio: Portfolio | null; isOwn: boolean;
-  viewPrivacy?: Record<string, "public" | "private">; posts: RawPost[] | null; profile: ProfileUser;
+  posts: RawPost[] | null; profile: ProfileUser;
 }) {
   const router = useRouter();
   const [seg, setSeg] = useState<CollTab>("owned");
   const [view, setView] = useState<"grid" | "list" | "shelf" | "chart" | "calendar">("grid");
   const [lastView, setLastView] = useState<"grid" | "list" | "shelf" | "chart">("grid");
   const [viewMenu, setViewMenu] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
-  const [vis, setVis] = useState<Record<VisKey, "public" | "private">>({
-    grid: viewPrivacy?.grid ?? "public", list: viewPrivacy?.list ?? "public", shelf: viewPrivacy?.shelf ?? "public",
-    chart: viewPrivacy?.chart ?? "public", calendar: viewPrivacy?.calendar ?? "public", posts: viewPrivacy?.posts ?? "public",
-  });
+  // One switch for the whole collection, shared with Settings > "Who can see my collection".
+  const { setUser } = useUser();
+  const [collectionVis, setCollectionVis] = useState(profile.privacy_portfolio ?? "public");
+  const [savingVis, setSavingVis] = useState(false);
+  const colPrivate = collectionVis !== "public";
+  const barRef = useRef<HTMLDivElement>(null);
+  const [barWidth, setBarWidth] = useState(999);
+  const narrowBar = barWidth < 340; // Add item becomes a red +
+  const barShown = items !== null && seg !== "posts";
+  useLayoutEffect(() => {
+    const el = barRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => setBarWidth(e.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [barShown]);
   const [cf, setCf] = useState<FsValues>({ needsInfo: false, status: [], cats: [] });
   const [sheet, setSheet] = useState<string | null>(null);
   const [sort, setSort] = useState("recent");
@@ -678,6 +689,19 @@ function CollectionTab({ items, portfolio, isOwn, viewPrivacy, posts, profile }:
   const [shareColl, setShareColl] = useState<null | "collection" | "shelf">(null);
   const [shareItem, setShareItem] = useState<CollectionItem | null>(null);
   const [pinOverride, setPinOverride] = useState<Record<string, number | null>>({});
+
+  // Private collection, seen by a visitor: one lock card in place of value, items and tabs.
+  if (profile.collection_hidden) {
+    return (
+      <div style={{ textAlign: "center", padding: "30px 20px 36px", marginTop: 4, borderTop: "1px solid var(--slate-200)" }}>
+        <div style={{ width: 62, height: 62, borderRadius: 999, border: "2px solid var(--ink)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto" }}>
+          <Lock size={26} strokeWidth={1.9} style={{ color: "var(--ink)" }} />
+        </div>
+        <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 17, color: "var(--ink)", marginTop: 14 }}>This collection is private</div>
+        <div style={{ fontSize: 13, color: "var(--ink-mute)", marginTop: 6, lineHeight: 1.45 }}>@{profile.handle} keeps their portfolio value and items to themselves.</div>
+      </div>
+    );
+  }
 
   if (items === null) {
     return (
@@ -701,7 +725,8 @@ function CollectionTab({ items, portfolio, isOwn, viewPrivacy, posts, profile }:
   const completeCount = portfolio?.complete_count ?? owned.length;
   const itemCount = portfolio?.item_count ?? owned.length;
   const valueShared = portfolio ? portfolio.value_shared : isOwn;
-  const allComplete = (portfolio?.incomplete_count ?? 0) === 0;
+  // Nobody sees money until every item is complete, the owner included (v9, 19 Dec).
+  const hideMoney = incompleteCount > 0;
 
   const segItems = seg === "owned" ? owned : seg === "posts" ? [] : withPins.filter((i) => i.status === seg);
   const presentCats = ADD_CATEGORIES.filter((c) => segItems.some((i) => catForItem(i).key === c.id));
@@ -742,9 +767,6 @@ function CollectionTab({ items, portfolio, isOwn, viewPrivacy, posts, profile }:
     { id: "shelf" as const, Icon: Layers, label: "Shelf" },
     { id: "chart" as const, Icon: BarChart3, label: "Chart" },
   ];
-  const visKey: VisKey = seg === "posts" ? "posts" : view;
-  const isPrivate = vis[visKey] === "private";
-  const hiddenFromViewer = !isOwn && isPrivate;
   const onCal = view === "calendar";
   const cur = VIEWS.find((v) => v.id === (onCal ? lastView : view)) ?? VIEWS[0];
 
@@ -752,14 +774,21 @@ function CollectionTab({ items, portfolio, isOwn, viewPrivacy, posts, profile }:
     setSeg(t); setCf(COL_DEF); setShown(COL_PAGE); setSheet(null);
     if (t !== "owned" && t !== "posts" && !["grid", "list"].includes(view)) { setView("grid"); setLastView("grid"); }
   }
-  function toggleVis() {
-    const next: "public" | "private" = isPrivate ? "public" : "private";
-    const label = seg === "posts" ? "Posts" : onCal ? "PO Calendar" : cur.label;
-    setVis((s) => ({ ...s, [visKey]: next }));
-    fireToast(seg === "posts" ? `Posts ${next === "public" ? "now public" : "now private"}` : `${label} view ${next === "public" ? "now public" : "now private"}`);
-    api.patch("/users/me/collection-privacy", { view: visKey, visibility: next }).catch(() => {
-      setVis((s) => ({ ...s, [visKey]: isPrivate ? "private" : "public" }));
-    });
+  async function togglePrivate() {
+    if (savingVis) return;
+    const was = collectionVis;
+    const next = colPrivate ? "public" : "private";
+    setSavingVis(true);
+    setCollectionVis(next);
+    try {
+      setUser(await api.patch<AuthUser>("/users/me", { privacy_portfolio: next }));
+      fireToast(next === "private" ? "Collection is private · only you can see it" : "Collection is public");
+    } catch {
+      setCollectionVis(was);
+      fireToast("Couldn't save. Try again");
+    } finally {
+      setSavingVis(false);
+    }
   }
   async function togglePin(it: CollectionItem) {
     const was = it.pin ?? null;
@@ -794,13 +823,39 @@ function CollectionTab({ items, portfolio, isOwn, viewPrivacy, posts, profile }:
 
   return (
     <div>
-      {/* Portfolio value + item count. DV8-03: private until every item is complete. */}
-      <div style={{ display: "flex", gap: 8, marginBottom: allComplete ? 14 : 8 }}>
+      {isOwn && colPrivate && (
+        <div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 11.5, color: "var(--ink-mute)", margin: "0 2px 10px" }}>
+          <EyeOff size={14} style={{ flexShrink: 0 }} /> {collectionVis === "followers"
+            ? "Only followers can see your collection and posts here."
+            : "Your collection is private. Visitors see no value, items or posts here."}
+        </div>
+      )}
+
+      {/* v9 (19 Dec): while any item is incomplete the owner sees this banner INSTEAD of the
+          value and item count; finishing the items brings them back. */}
+      {isOwn && incompleteCount > 0 && (
+        <Link href="/collection/finish" style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 14, padding: "11px 14px", borderRadius: 14, border: "1px solid var(--grail-gold)", background: "var(--grail-gold-soft)", textDecoration: "none", color: "inherit" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <Lock size={14} style={{ color: "var(--grail-gold-deep)", flexShrink: 0 }} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: "var(--ink)" }}>Finish items to see your value</div>
+              <div style={{ fontSize: 11.5, color: "var(--ink-mute)", marginTop: 2 }}>{completeCount} of {itemCount} items complete · +{incompleteCount * 20} XP to finish</div>
+            </div>
+            <span style={{ fontSize: 12.5, fontWeight: 700, color: "var(--grail-gold-deep)", whiteSpace: "nowrap" }}>Finish {incompleteCount} →</span>
+          </div>
+          <div style={{ height: 5, borderRadius: 3, background: "rgba(0,0,0,0.08)", overflow: "hidden" }}>
+            <div style={{ width: `${(completeCount / Math.max(itemCount, 1)) * 100}%`, height: "100%", background: "var(--grail-gold-deep)", borderRadius: 3 }} />
+          </div>
+        </Link>
+      )}
+
+      {/* Portfolio value + item count. */}
+      {!(isOwn && hideMoney) && (
+      <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
         {/* The value pill takes the room it needs (the short ₹227.6K never clips); Items shrinks. */}
         <div style={{ flex: "1.7 1 0", minWidth: 0, background: "var(--paper-soft)", border: "1px solid var(--border)", borderRadius: 999, padding: "9px 14px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
           <span style={{ fontSize: 12, color: "var(--ink-faint)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{!isOwn && !valueShared ? "Value not shared" : "Portfolio Value"}</span>
           <span style={{ whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
-            {isOwn && incompleteCount > 0 && <Lock size={12} style={{ color: "var(--ink-faint)", flexShrink: 0 }} />}
             {!isOwn && !valueShared ? (
               <span style={{ fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 15, color: "var(--ink-faint)" }}>—</span>
             ) : (
@@ -818,21 +873,6 @@ function CollectionTab({ items, portfolio, isOwn, viewPrivacy, posts, profile }:
           </span>
         </div>
       </div>
-
-      {isOwn && incompleteCount > 0 && (
-        <Link href="/collection/finish" style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 14, padding: "11px 14px", borderRadius: 14, border: "1px solid var(--grail-gold)", background: "var(--grail-gold-soft)", textDecoration: "none", color: "inherit" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <Lock size={14} style={{ color: "var(--grail-gold-deep)", flexShrink: 0 }} />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: "var(--ink)" }}>Only you can see your portfolio value</div>
-              <div style={{ fontSize: 11.5, color: "var(--ink-mute)", marginTop: 2 }}>{completeCount} of {itemCount} items complete · +{incompleteCount * 20} XP to finish</div>
-            </div>
-            <span style={{ fontSize: 12.5, fontWeight: 700, color: "var(--grail-gold-deep)", whiteSpace: "nowrap" }}>Finish {incompleteCount} →</span>
-          </div>
-          <div style={{ height: 5, borderRadius: 3, background: "rgba(0,0,0,0.08)", overflow: "hidden" }}>
-            <div style={{ width: `${(completeCount / Math.max(itemCount, 1)) * 100}%`, height: "100%", background: "var(--grail-gold-deep)", borderRadius: 3 }} />
-          </div>
-        </Link>
       )}
 
       {/* v9: one tab bar, sticky while scrolling. */}
@@ -847,40 +887,44 @@ function CollectionTab({ items, portfolio, isOwn, viewPrivacy, posts, profile }:
         ]} />
       </div>
 
-      {/* View picker · Add item · "…" (on Posts only the "…", for the Posts privacy switch). */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginBottom: 14 }}>
+      {/* v9 (19 Dec): view picker · PO Calendar | private eye · Share · Add item. Posts has no toolbar. */}
+      {seg !== "posts" && (
+      <div ref={barRef} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginBottom: 14 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          {seg !== "posts" && (
-            <button type="button" onClick={() => setViewMenu(true)} aria-label="Change view" aria-expanded={viewMenu}
-              style={{ height: 38, boxSizing: "border-box", flexShrink: 0, display: "flex", alignItems: "center", gap: 5, padding: "0 8px 0 10px", borderRadius: 10, cursor: "pointer",
-                border: `1px solid ${onCal ? "var(--border-strong)" : "var(--ink)"}`, background: onCal ? "var(--paper-soft)" : "var(--ink)", color: onCal ? "var(--ink)" : "var(--paper)",
-                fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13, whiteSpace: "nowrap" }}>
-              <cur.Icon size={17} strokeWidth={2} />{cur.label}
-              <ChevronDown size={14} strokeWidth={2} />
+          <button type="button" onClick={() => setViewMenu(true)} aria-label="Change view" aria-expanded={viewMenu}
+            style={{ height: 38, boxSizing: "border-box", flexShrink: 0, display: "flex", alignItems: "center", gap: 5, padding: "0 8px 0 10px", borderRadius: 10, cursor: "pointer",
+              border: `1px solid ${onCal ? "var(--border-strong)" : "var(--ink)"}`, background: onCal ? "var(--paper-soft)" : "var(--ink)", color: onCal ? "var(--ink)" : "var(--paper)",
+              fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 13, whiteSpace: "nowrap" }}>
+            <cur.Icon size={17} strokeWidth={2} />{barWidth >= 280 && cur.label /* 320px phones: icon only, so the row fits */}
+            <ChevronDown size={14} strokeWidth={2} />
+          </button>
+          {isOwn && (
+            <button type="button" onClick={() => { if (onCal) setView(lastView); else { changeTab("owned"); setView("calendar"); } }}
+              aria-label="PO Calendar" aria-pressed={onCal} title="PO Calendar · pre-order dates" style={sq(onCal)}>
+              <CalendarDays size={18} />
             </button>
-          )}
-          {isOwn && seg !== "posts" && (
-            <Link href="/db" aria-label="Add item" style={{ height: 38, boxSizing: "border-box", flexShrink: 0, display: "flex", alignItems: "center", gap: 5, padding: "0 9px", borderRadius: 10,
-              border: "1px solid var(--stamp-red)", background: "var(--stamp-red)", color: "#fff", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12.5, whiteSpace: "nowrap", textDecoration: "none" }}>
-              <CirclePlus size={17} strokeWidth={1.9} />Add item
-            </Link>
           )}
         </div>
         {isOwn && (
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            {/* v9 :196-201 — icon-only Share: the Shelf card in Shelf view, else the Collection card. */}
-            {seg !== "posts" && (
-              <button type="button" onClick={() => setShareColl(view === "shelf" ? "shelf" : "collection")}
-                aria-label={view === "shelf" ? "Share shelf" : "Share collection"} title={view === "shelf" ? "Share your shelf" : "Share your collection"} style={sq(false)}>
-                <Share2 size={17} />
-              </button>
-            )}
-            <button type="button" onClick={() => setMoreOpen(true)} aria-label={seg === "posts" ? "Posts options" : "More collection options"} title={seg === "posts" ? "Who can see your posts" : "PO Calendar, visibility"} style={sq(onCal && seg !== "posts")}>
-              <MoreHorizontal size={18} />
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+            <button type="button" onClick={togglePrivate} disabled={savingVis} aria-label="Private collection" aria-pressed={colPrivate}
+              title={collectionVis === "private" ? "Private · only you" : collectionVis === "followers" ? "Followers only" : "Public · everyone"} style={sq(colPrivate)}>
+              {colPrivate ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
+            {/* Icon-only Share: the Shelf card in Shelf view, else the Collection card. */}
+            <button type="button" onClick={() => setShareColl(view === "shelf" ? "shelf" : "collection")}
+              aria-label={view === "shelf" ? "Share shelf" : "Share collection"} title={view === "shelf" ? "Share your shelf" : "Share your collection"} style={sq(false)}>
+              <Share2 size={17} />
+            </button>
+            {/* Keeps its label when there is room, else a red + (small phones). */}
+            <Link href="/db" aria-label="Add item" title="Add item" style={{ height: 38, minWidth: 38, boxSizing: "border-box", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 5, padding: narrowBar ? 0 : "0 10px", borderRadius: 10,
+              border: "1px solid var(--stamp-red)", background: "var(--stamp-red)", color: "#fff", fontFamily: "var(--font-body)", fontWeight: 600, fontSize: 12.5, whiteSpace: "nowrap", textDecoration: "none" }}>
+              {narrowBar ? <Plus size={20} strokeWidth={2.4} /> : <><Plus size={16} strokeWidth={2.4} />Add item</>}
+            </Link>
           </div>
         )}
       </div>
+      )}
 
       {viewMenu && sheetStyle(<>
         <div style={{ padding: "0 18px 12px", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>View as</div>
@@ -896,39 +940,7 @@ function CollectionTab({ items, portfolio, isOwn, viewPrivacy, posts, profile }:
         })}
       </>, () => setViewMenu(false), "View as")}
 
-      {moreOpen && sheetStyle(<>
-        {seg !== "posts" && (
-          <button type="button" onClick={() => { setMoreOpen(false); if (onCal) setView(lastView); else { changeTab("owned"); setView("calendar"); } }} style={act}>
-            <CalendarDays size={18} style={{ color: "var(--ink-mute)" }} />
-            <span style={{ flex: 1 }}>{onCal ? "Close PO Calendar" : "PO Calendar"}</span>
-            {!onCal && <span style={{ fontSize: 12, fontWeight: 500, color: "var(--ink-faint)" }}>Pre-order dates</span>}
-          </button>
-        )}
-        <button type="button" onClick={() => { setMoreOpen(false); toggleVis(); }} style={act}>
-          {isPrivate ? <Eye size={18} style={{ color: "var(--verified-teal)" }} /> : <EyeOff size={18} style={{ color: "var(--ink-mute)" }} />}
-          <span style={{ flex: 1 }}>
-            {seg === "posts" ? (isPrivate ? "Make Posts public" : "Make Posts private") : `${isPrivate ? "Make" : "Make"} ${onCal ? "PO Calendar" : cur.label} view ${isPrivate ? "public" : "private"}`}
-          </span>
-          <span style={{ fontSize: 12, fontWeight: 500, color: "var(--ink-faint)" }}>{isPrivate ? "Only you" : "Everyone"}</span>
-        </button>
-        <button type="button" onClick={() => setMoreOpen(false)} style={{ ...act, color: "var(--ink-mute)", fontWeight: 500 }}>
-          <X size={18} /><span style={{ flex: 1 }}>Cancel</span>
-        </button>
-      </>, () => setMoreOpen(false), "Collection options")}
-
-      {hiddenFromViewer ? (
-        <div style={{ textAlign: "center", padding: "34px 0", color: "var(--ink-faint)" }}>
-          <EyeOff size={26} style={{ color: "var(--ink-ghost)", margin: "0 auto" }} />
-          <div style={{ fontSize: 13.5, marginTop: 8 }}>{seg === "posts" ? "Posts are private." : "This view is private."}</div>
-        </div>
-      ) : (
-        <>
-          {isOwn && isPrivate && (
-            <div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 11.5, color: "var(--ink-faint)", marginBottom: 12 }}>
-              <EyeOff size={14} /> {seg === "posts" ? "Only you can see your posts." : "Only you can see this view."}
-            </div>
-          )}
-
+      <>
           {seg === "posts" && <PostsTab posts={posts} profile={profile} isOwn={isOwn} />}
 
           {seg !== "posts" && (view === "grid" || view === "list") && (
@@ -941,17 +953,17 @@ function CollectionTab({ items, portfolio, isOwn, viewPrivacy, posts, profile }:
                 <button type="button" onClick={() => setSheet("all")} aria-label="Filters" style={{ display: "inline-flex", alignItems: "center", gap: 4, border: "none", background: "none", padding: 0, cursor: "pointer", fontFamily: "var(--font-body)", fontSize: 12, fontWeight: 600, color: colActive ? "var(--stamp-red-ink)" : "var(--ink-mute)" }}>
                   <SlidersHorizontal size={14} />Filter{colActive > 0 ? ` · ${colActive}` : ""}
                 </button>
-                <SortDropdown value={sort} options={COL_SORTS} onChange={setSort} />
+                <SortDropdown value={sort} options={hideMoney ? COL_SORTS.filter((o) => !o.id.startsWith("value")) : COL_SORTS} onChange={setSort} />
               </div>
               <AppliedFilterTags fields={COL_FIELDS} value={cf} defaults={COL_DEF} onChange={(v) => { setCf(v); setShown(COL_PAGE); }} onOpen={setSheet} style={{ marginBottom: 10 }} />
 
               {view === "grid" ? (
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 11 }}>
-                  {visibleItems.map((it) => <ItemTile key={it.id} item={it} isOwn={isOwn} {...pinProps(it)} />)}
+                  {visibleItems.map((it) => <ItemTile key={it.id} item={it} isOwn={isOwn} hideMoney={hideMoney} {...pinProps(it)} />)}
                 </div>
               ) : (
                 <div style={{ background: "var(--paper-soft)", border: "1px solid var(--border)", borderRadius: 13, overflow: "hidden" }}>
-                  {visibleItems.map((it, i) => <CollectionRow key={it.id} item={it} isOwn={isOwn} last={i === visibleItems.length - 1} {...pinProps(it)} />)}
+                  {visibleItems.map((it, i) => <CollectionRow key={it.id} item={it} isOwn={isOwn} hideMoney={hideMoney} last={i === visibleItems.length - 1} {...pinProps(it)} />)}
                 </div>
               )}
               {ordered.length > visibleItems.length && (
@@ -979,10 +991,9 @@ function CollectionTab({ items, portfolio, isOwn, viewPrivacy, posts, profile }:
             }))} />
           )}
           {/* QA #16/#18 — sold copies are history (out of the donut). */}
-          {seg === "owned" && view === "chart" && <PortfolioChart items={owned.filter((i) => !isSoldItem(i))} inHand={items.filter((i) => i.status === "owned" && !isSoldItem(i)).length} preorder={items.filter((i) => i.status === "preorder").length} showValues={isOwn || valueShared} portfolioValue={portfolioValue} />}
+          {seg === "owned" && view === "chart" && <PortfolioChart items={owned.filter((i) => !isSoldItem(i))} inHand={items.filter((i) => i.status === "owned" && !isSoldItem(i)).length} preorder={items.filter((i) => i.status === "preorder").length} showValues={!hideMoney && valueShared} portfolioValue={portfolioValue} />}
           {seg === "owned" && view === "calendar" && <PortfolioCalendar items={items} />}
-        </>
-      )}
+      </>
 
       {pressItem && sheetStyle(<>
         <div style={{ padding: "0 18px 12px", fontSize: 14, fontWeight: 700, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{titleForItem(pressItem)}</div>
@@ -1033,7 +1044,7 @@ function CollectionTab({ items, portfolio, isOwn, viewPrivacy, posts, profile }:
 }
 
 /* ── List view row — design_v9 CollectionRow ── */
-function CollectionRow({ item, isOwn, last, pinned, onLongPress }: { item: CollectionItem; isOwn: boolean; last: boolean; pinned?: boolean; onLongPress?: () => void }) {
+function CollectionRow({ item, isOwn, hideMoney, last, pinned, onLongPress }: { item: CollectionItem; isOwn: boolean; hideMoney: boolean; last: boolean; pinned?: boolean; onLongPress?: () => void }) {
   const router = useRouter();
   const lp = useLongPress(onLongPress);
   const c = catForItem(item);
@@ -1058,7 +1069,7 @@ function CollectionRow({ item, isOwn, last, pinned, onLongPress }: { item: Colle
       {item.status !== "intel" && item.status !== "wishlist" && (
         gapText
           ? <button type="button" onClick={(e) => { e.stopPropagation(); router.push("/collection/finish"); }} style={{ padding: 0, border: "none", background: "none", cursor: "pointer", fontFamily: "var(--font-body)", fontSize: 11.5, fontWeight: 700, color: "var(--grail-gold-deep)", flexShrink: 0, maxWidth: 92, textAlign: "right" }}>{gapText} →</button>
-          : value ? <span style={{ fontSize: 12.5, color: sold ? "var(--ink-faint)" : "var(--ink-mute)", textDecoration: sold ? "line-through" : "none", flexShrink: 0 }}><Money value={paiseToRupees(value)} /></span> : null
+          : value && !hideMoney ? <span style={{ fontSize: 12.5, color: sold ? "var(--ink-faint)" : "var(--ink-mute)", textDecoration: sold ? "line-through" : "none", flexShrink: 0 }}><Money value={paiseToRupees(value)} /></span> : null
       )}
     </div>
   );
@@ -1080,7 +1091,7 @@ function gapLabelFor(item: CollectionItem): string | null {
   return gaps.length > 1 ? "Add details" : gaps[0];
 }
 
-function ItemTile({ item, isOwn, pinned, onLongPress }: { item: CollectionItem; isOwn: boolean; pinned?: boolean; onLongPress?: () => void }) {
+function ItemTile({ item, isOwn, hideMoney, pinned, onLongPress }: { item: CollectionItem; isOwn: boolean; hideMoney: boolean; pinned?: boolean; onLongPress?: () => void }) {
   const router = useRouter();
   const lp = useLongPress(onLongPress);
   const c = catForItem(item);
@@ -1186,7 +1197,7 @@ function ItemTile({ item, isOwn, pinned, onLongPress }: { item: CollectionItem; 
             flow; visitors (null value) get no number and no marker. v8: a sold tile's
             value is struck through in faint ink — no longer value you hold. */}
         {item.status !== "wishlist" && item.status !== "intel" && (
-          sold && item.value != null ? (
+          sold && item.value != null && !hideMoney ? (
             <div style={{ fontSize: 12.5, marginTop: 5, color: "var(--ink-faint)" }}>
               <Money value={paiseToRupees(item.value)} strike />
             </div>
@@ -1201,7 +1212,7 @@ function ItemTile({ item, isOwn, pinned, onLongPress }: { item: CollectionItem; 
             >
               {gapText} →
             </button>
-          ) : amountFor(item) != null ? (
+          ) : !sold && !hideMoney && amountFor(item) != null ? (
             <div style={{ fontSize: 12.5, marginTop: 5, color: "var(--ink-mute)" }}>
               <Money value={paiseToRupees(amountFor(item) ?? 0)} />
             </div>
@@ -1217,8 +1228,8 @@ function ItemTile({ item, isOwn, pinned, onLongPress }: { item: CollectionItem; 
 // kinds of things do I own", this answers "how much of it has actually landed".
 function PortfolioChart({ items, inHand, preorder, showValues = true, portfolioValue }: {
   items: CollectionItem[]; inHand: number; preorder: number;
-  /** QA #18 — false for visitors when the owner's value isn't shared: money
-      column and total render as "not shared" instead of a fake ₹0. */
+  /** False until every item is complete (owner included): slices go by item count
+      and no amounts show anywhere. */
   showValues?: boolean;
   /** Server-computed total (the source of truth the pill already uses). */
   portfolioValue?: number | null;
@@ -1233,13 +1244,13 @@ function PortfolioChart({ items, inHand, preorder, showValues = true, portfolioV
   const tokenTone: Record<string, string> = {
     red: "var(--stamp-red)", forest: "var(--forest)", plum: "var(--plum)", teal: "var(--verified-teal)", gold: "var(--grail-gold)", bone: "var(--ink-mute)",
   };
-  const rows = Object.values(byCat).sort((a, b) => b.value - a.value || b.count - a.count);
+  const rows = Object.values(byCat).sort((a, b) => (showValues ? b.value - a.value : 0) || b.count - a.count);
   if (rows.length === 0) return <EmptyNote>No items to chart yet.</EmptyNote>;
 
   const valueTotal = rows.reduce((s, v) => s + v.value, 0);
   // Visitors get no per-item money, so slice the donut by count when value is
   // all-zero — an empty ring told them nothing.
-  const sliceBy: "value" | "count" = valueTotal > 0 ? "value" : "count";
+  const sliceBy: "value" | "count" = showValues && valueTotal > 0 ? "value" : "count";
   const total = (sliceBy === "value" ? valueTotal : rows.reduce((s, v) => s + v.count, 0)) || 1;
   const totalCount = rows.reduce((s, v) => s + v.count, 0);
   const cx = 100, cy = 100, R = 76, ir = 44;
@@ -1302,7 +1313,7 @@ function PortfolioChart({ items, inHand, preorder, showValues = true, portfolioV
             <div style={{ width: 10, height: 10, borderRadius: "50%", background: tokenTone[s.tone] || "var(--ink-mute)", flexShrink: 0 }} />
             <span style={{ flex: 1, fontSize: 13.5, fontWeight: 600 }}>{s.label}</span>
             <span style={{ fontSize: 12, color: "var(--ink-faint)", fontFamily: "var(--font-mono)" }}>{s.count} · {Math.round(s.pct * 100)}%</span>
-            {showValues && (
+            {sliceBy === "value" && (
               <span style={{ fontSize: 12, color: "var(--ink-mute)", fontFamily: "var(--font-mono)", minWidth: 76, textAlign: "right" }}>
                 <Money value={paiseToRupees(s.value)} />
               </span>
@@ -1310,12 +1321,12 @@ function PortfolioChart({ items, inHand, preorder, showValues = true, portfolioV
           </div>
         ))}
       </div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 12, borderTop: "1px solid var(--border)" }}>
-        <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink-soft)" }}>{showValues ? "Portfolio value" : "Value not shared"}</span>
-        <span style={{ fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 15, color: showValues ? "var(--stamp-red-ink)" : "var(--ink-faint)" }}>
-          {showValues ? <Money value={paiseToRupees(portfolioValue ?? valueTotal)} /> : "—"}
-        </span>
-      </div>
+      {showValues && (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 12, borderTop: "1px solid var(--border)" }}>
+          <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink-soft)" }}>Portfolio value</span>
+          <span style={{ fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 15, color: "var(--stamp-red-ink)" }}><Money value={paiseToRupees(portfolioValue ?? valueTotal)} /></span>
+        </div>
+      )}
     </div>
   );
 }

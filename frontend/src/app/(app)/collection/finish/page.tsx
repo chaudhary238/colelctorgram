@@ -54,7 +54,7 @@ const SKU_CAT: Record<string, { key: string; label: string; tone: string }> = {
   KIT: { key: "kits", label: "Kits & Lego", tone: "forest" },
   DSN: { key: "designer", label: "Designer & Blind Boxes", tone: "plum" },
   DCS: { key: "diecast", label: "Diecast", tone: "teal" },
-  TCG: { key: "tcg", label: "Trading Cards", tone: "gold" },
+  TCG: { key: "tcg", label: "TCG", tone: "gold" },
 };
 function catForItem(it: CollectionItem) {
   const m = (it.sku ?? "").match(/SKU-([A-Z]+)-/);
