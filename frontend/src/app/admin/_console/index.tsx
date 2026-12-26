@@ -41,7 +41,7 @@ const ACTION_LABEL: Record<string, string> = {
   "report.dismiss": "Dismissed report", "report.remove": "Removed content", "report.warn": "Warned user", "report.suspend": "Suspended user",
   "user.ban_request": "Ban requested · awaiting 2nd admin", "user.ban_confirm": "Banned user", "user.warn": "Warned user",
   "user.suspend": "Suspended user", "user.unsuspend": "Lifted suspension", "user.badge": "Gave badge", "user.unbadge": "Removed badge",
-  "user.reset": "Sent password reset", "user.xp": "Added XP", "user.add_tester": "Added beta tester", "user.cancel_ban": "Cancelled ban request",
+  "user.reset": "Sent password reset", "user.xp": "Added XP", "user.tokens": "Gave AI tokens", "user.add_tester": "Added beta tester", "user.cancel_ban": "Cancelled ban request",
   "appeal.uphold": "Upheld decision", "appeal.reverse": "Reversed decision", "appeal.partial": "Partially reversed", "appeal.logged": "Logged appeal from email",
   "data.export": "Sent data export", "data.delete": "Deleted account", "data.reject": "Rejected data request", "data.logged": "Logged data request from email",
   "announce.send": "Sent announcement", "team.role": "Changed role", "team.remove": "Removed from team",
@@ -50,7 +50,7 @@ export function actLabel(a: AuditRow): string {
   const base = ACTION_LABEL[a.action] ?? a.action;
   const m = a.meta ?? {};
   if ((a.action === "report.suspend" || a.action === "user.suspend") && m.days) return `${base} · ${m.days} day${m.days === 1 ? "" : "s"}`;
-  if (a.action === "user.xp" && m.amount) return `${base} · +${m.amount}`;
+  if ((a.action === "user.xp" || a.action === "user.tokens") && m.amount) return `${base} · +${m.amount}`;
   if (m.was_auto_approved && a.action.endsWith(".approve")) return `${base} (was auto-approved)`;
   return base;
 }
@@ -406,7 +406,7 @@ export function Queue({ kind, title, sub, row, detail, loadDetail, actions, filt
 interface UserDetail {
   id: string; handle: string; name: string; city: string; joined: string | null; status: string; strikes: number;
   vouches: number; listings: number; reports: number; badges: string[]; group: string; is_admin: boolean; email: string;
-  xp: number; last_active_at: string | null; suspended_until: string | null; suspension_reason: string | null;
+  xp: number; ai_tokens: number; last_active_at: string | null; suspended_until: string | null; suspension_reason: string | null;
   first_start_badge: string | null; ban_requested_by: string | null; ban_reason: string | null; logged_in: boolean;
   open_reports: { reason: string; type: string; count: number }[]; history: AuditRow[];
 }
@@ -429,6 +429,7 @@ export function UserDrawer({ handle, onClose }: { handle: string; onClose: () =>
   const buttons: [string, string, string?][] = [
     ...(!staff ? [u.first_start_badge ? ["unbadge", "Remove badge"] : ["badge", "Give Early Believer badge"]] as [string, string][] : []),
     ["reset", "Send password reset"],
+    ["tokens", "Give AI tokens"],
     ...(!staff ? [["xp", "Add XP"]] as [string, string][] : []),
     ...(!staff ? [["warn", "Warn"], ["suspend", "Suspend", "d"]] as [string, string, string?][] : []),
     ...(u.status === "Suspended" || u.status === "Banned" ? [["unsuspend", "Lift suspension / ban"]] as [string, string][] : []),
@@ -439,7 +440,7 @@ export function UserDrawer({ handle, onClose }: { handle: string; onClose: () =>
     <Modal wide onClose={onClose} title={<><h2>{u.name}</h2><div className="mut">@{u.handle} · {u.city} · joined {dateShort(u.joined)} · <span className="tag">{u.group}</span></div></>}>
       <div className="mini">
         {([["Status", <span key="s" className={`st st-${STATUS_CLS[u.status] ?? "ok"}`}>{u.status}</span>], ["Strikes", u.strikes], ["Vouches", u.vouches],
-          ["Listings", u.listings], ["Reports against", u.reports], ["XP", u.xp]] as [string, React.ReactNode][]).map(([k, v]) => <div key={k}><b>{v}</b><span>{k}</span></div>)}
+          ["Listings", u.listings], ["Reports against", u.reports], ["XP", u.xp], ["AI tokens", u.ai_tokens]] as [string, React.ReactNode][]).map(([k, v]) => <div key={k}><b>{v}</b><span>{k}</span></div>)}
       </div>
       <KV rows={[["Email", u.email], ["Last active", when(u.last_active_at)], ["Logged in yet", u.logged_in ? "Yes" : "No — still on the starter password"],
         ["Suspended until", u.suspended_until ? when(u.suspended_until) : ""], ["Suspension reason", u.suspension_reason ?? ""],
@@ -460,6 +461,7 @@ const USER_ACT: Record<string, { title: string; msg: (r: string, d: number, a: n
   unbadge: { title: "Remove badge", msg: () => "" },
   reset: { title: "Send password reset", msg: () => "" },
   xp: { title: "Add XP", msg: (_r, _d, a) => `The Scorred team added +${a} XP to your account. Thanks for helping build Scorred!` },
+  tokens: { title: "Give AI tokens", msg: (_r, _d, a) => `The Scorred team added ${a} AI tokens to your account. Use them to scan items into the database.` },
   warn: { title: "Warn user", reason: true, msg: (r) => `This is a warning for: ${r}. Repeated violations can lead to suspension.` },
   suspend: { title: "Suspend user", reason: true, msg: (r, d) => `Your account is suspended for ${d} day${d === 1 ? "" : "s"} for: ${r}. To appeal, email contact@scorred.com.` },
   unsuspend: { title: "Lift suspension / ban", msg: () => "Your account is active again. Welcome back." },
@@ -495,6 +497,7 @@ function UserActionModal({ user, action, onClose, onDone }: { user: UserDetail; 
       {spec.reason && <label className="fl">Reason<select value={reason} onChange={(e) => { setReason(e.target.value); upd(e.target.value, days, amount); }}>{reasons.map((r) => <option key={r}>{r}</option>)}</select></label>}
       {action === "suspend" && <label className="fl">Duration<select value={days} onChange={(e) => { const d = Number(e.target.value); setDays(d); upd(reason, d, amount); }}><option value={1}>24 hours</option><option value={7}>7 days</option><option value={30}>30 days</option></select></label>}
       {action === "xp" && <label className="fl">XP to add (XP is never deducted)<input type="number" min={1} max={5000} value={amount} onChange={(e) => { const a = Number(e.target.value); setAmount(a); upd(reason, days, a); }} /></label>}
+      {action === "tokens" && <label className="fl">Tokens to add (1 token = 1 scan)<input type="number" min={1} max={5000} value={amount} onChange={(e) => { const a = Number(e.target.value); setAmount(a); upd(reason, days, a); }} /></label>}
       {action === "ban" && <div className="flag">{user.ban_requested_by ? `Requested by ${user.ban_requested_by}. Confirming bans the account permanently.` : "This records a ban request. A second admin must confirm it."}</div>}
       {action === "reset" && <p className="mut">Emails {user.email} a one-time link to set a new password.</p>}
       {spec.msg(reason, days, amount) && <>

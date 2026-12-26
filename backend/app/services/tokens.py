@@ -84,6 +84,14 @@ async def finish(db: AsyncSession, scan: Scan, status: str, **values) -> bool:
     return closed is not None
 
 
+async def grant(db: AsyncSession, user_id: uuid.UUID, amount: int) -> int:
+    """Tokens given by an admin. Returns the new balance."""
+    await account(db, user_id)
+    await _event(db, user_id, amount, "admin", str(uuid.uuid4()))
+    await _add(db, user_id, balance=TokenAccount.balance + amount)
+    return (await account(db, user_id)).balance
+
+
 async def credit_order(db: AsyncSession, order: TokenOrder, payment_id: str) -> bool:
     """Add a paid order's tokens, once, however many times the gateway tells us."""
     if order.user_id is None:

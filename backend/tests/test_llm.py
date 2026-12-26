@@ -113,3 +113,71 @@ def test_schema_fits_all_three_providers():
                 walk(v)
         assert "" not in s.get("enum", [])
     walk(_schema())
+
+
+# ── Usage limits (free plans) ────────────────────────────────────────────────
+@pytest.fixture(autouse=True)
+def rested():
+    llm._resting.clear()
+    yield
+    llm._resting.clear()
+
+
+def gemini_limit(quota="GenerateRequestsPerMinutePerProjectPerModel-FreeTier", delay="31s"):
+    return (429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "quota", "details": [
+        {"@type": "type.googleapis.com/google.rpc.QuotaFailure", "violations": [{"quotaId": quota}]},
+        {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": delay}]}})
+
+
+async def test_a_model_over_its_limit_is_skipped_until_it_is_back(net):
+    net.replies["googleapis"] = gemini_limit()
+    a = await ask("gemini-3.5-flash-lite", "claude-haiku-5-5")
+    assert a.model == "claude-x" and [s[0] for s in net.sent] == ["googleapis", "anthropic"]  # one try, no retry
+    await ask("gemini-3.5-flash-lite", "claude-haiku-5-5")
+    assert [s[0] for s in net.sent][2:] == ["anthropic"]
+    assert 25 < llm.resting_for(["gemini-3.5-flash-lite"]) <= 32
+    assert llm.resting_for(["gemini-3.5-flash-lite", "claude-haiku-5-5"]) == 0
+
+
+async def test_daily_limit_rests_until_googles_midnight(net):
+    net.replies["googleapis"] = gemini_limit("GenerateRequestsPerDayPerProjectPerModel-FreeTier", "20s")
+    with pytest.raises(llm.LLMError):
+        await ask("gemini-3.5-flash-lite")
+    assert 20 < llm.resting_for(["gemini-3.5-flash-lite"]) <= 25 * 3600
+    assert llm._rest_seconds(ValueError("429"), "gemini") is None
+
+
+async def test_a_short_limit_is_waited_out(net, monkeypatch):
+    slept = []
+
+    async def sleep(s):
+        slept.append(s)
+        llm._resting.clear()
+    monkeypatch.setattr(llm.asyncio, "sleep", sleep)
+    llm._resting["gemini-3.5-flash-lite"] = llm.time.time() + 5
+    assert (await ask("gemini-3.5-flash-lite")).model == "gemini-x"
+    assert len(slept) == 1 and 4 < slept[0] <= 5
+
+
+async def test_three_models_in_order_and_never_longer_than_the_total(net, monkeypatch):
+    tried = []
+
+    async def hang(key, model, *_):
+        tried.append(model)
+        await llm.asyncio.sleep(60)
+
+    async def broken(key, model, *_):
+        tried.append(model)
+        raise RuntimeError("down")
+    monkeypatch.setitem(llm._CALL, "claude", broken)
+    monkeypatch.setitem(llm._CALL, "openai", broken)
+    assert (await ask("claude-haiku-5-5", "gpt-6-luna", "gemini-3.8-flash", "claude-opus-5-6")).model == "gemini-x"
+    assert tried == ["claude-haiku-5-5", "gpt-6-luna"]
+
+    tried.clear()
+    monkeypatch.setitem(llm._CALL, "gemini", hang)
+    monkeypatch.setattr(llm, "TOTAL", 3.2)
+    start = llm.time.monotonic()
+    with pytest.raises(llm.LLMError):
+        await ask("gemini-3.8-flash", "claude-haiku-5-5")
+    assert llm.time.monotonic() - start < 5 and tried == ["gemini-3.8-flash"]

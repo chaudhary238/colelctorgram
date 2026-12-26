@@ -34,8 +34,8 @@ class TokenEvent(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     delta: Mapped[int] = mapped_column(Integer, nullable=False)
-    kind: Mapped[str] = mapped_column(String(16), nullable=False)  # free | scan | refund | purchase
-    ref_id: Mapped[str] = mapped_column(String(64), nullable=False)  # user id | scan id | order id
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)  # free | scan | refund | purchase | admin
+    ref_id: Mapped[str] = mapped_column(String(64), nullable=False)  # user id | scan id | order id | random (admin)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
 
     __table_args__ = (
@@ -56,6 +56,10 @@ class Scan(Base):
     charged: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     result: Mapped[dict | None] = mapped_column(JSONB, nullable=True)  # {title, category, attrs}
     matched_sku: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Set when the user adds the entry: its sku, and {"changed": [...], "filled": [...]} field
+    # ids, i.e. what the AI got wrong and what it left empty. Measures accuracy in real use.
+    added_sku: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    corrections: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     model: Mapped[str | None] = mapped_column(String(64), nullable=True)
     input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)

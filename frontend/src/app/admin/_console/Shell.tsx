@@ -31,6 +31,7 @@ const NAV: [string, NavItem[]][] = [
   ]],
   ["Tools", [
     { href: "/admin/catalogue", label: "Catalogue", perm: "catalogue" },
+    { href: "/admin/scans", label: "AI scans", perm: "users" },
     { href: "/admin/posts/new", label: "Seed content" },
   ]],
 ];

@@ -29,7 +29,7 @@ from app.models.item import Item
 from app.models.scan import Scan, TokenAccount, TokenEvent, TokenOrder
 from app.models.user import User
 from app.services import scan as scanner
-from app.services import tokens
+from app.services import llm, tokens
 from app.services.catalogue import MATCH_HIGH, best_match, norm_title
 from app.services.ratelimit import rate_limit_user
 
@@ -37,8 +37,9 @@ log = logging.getLogger(__name__)
 router = APIRouter(tags=["scan"])
 
 FREE_FAILS_PER_DAY = 3
-STALE = timedelta(minutes=3)  # longer than the model call can take, retry included
+STALE = timedelta(minutes=4)  # longer than the model call can take, retry included
 IST = timezone(timedelta(hours=5, minutes=30))
+BUSY = "Lots of people are scanning right now. Please try again later, or fill it manually."
 GATEWAY = "https://api.razorpay.com/v1"
 REAL = func.coalesce(Scan.model, "") != "demo"  # previews don't count towards any limit
 
@@ -51,6 +52,11 @@ def _preview(user: User) -> bool:
     """Example results instead of a real scan: development's demo mode, and for admins and
     listed accounts until an AI key is set, so the team can try the design before launch."""
     return settings.demo_scans or (_previewer(user) and not settings.scan_enabled)
+
+
+def _busy(user: User) -> bool:
+    """Every AI model is over its usage limit, and not just for a few seconds."""
+    return not _preview(user) and llm.resting_for(settings.scan_models) > llm.SHORT_WAIT
 
 
 def _pretend_pay(user: User) -> bool:
@@ -77,8 +83,8 @@ async def _release_stale(db: AsyncSession, user_id) -> None:
 
 
 def _balance_out(a: TokenAccount) -> dict:
-    # "9/10" while on free tokens only; a plain count once any were bought.
-    return {"balance": a.balance, "of": a.free_total if not a.purchased_total else None}
+    # "9/10" while on free tokens only; a plain count once any were bought or given.
+    return {"balance": a.balance, "of": a.free_total if not a.purchased_total and a.balance <= a.free_total else None}
 
 
 @router.get("/tokens")
@@ -88,6 +94,7 @@ async def my_tokens(db: AsyncSession = Depends(get_db), user: User = Depends(get
     return {
         **_balance_out(a),
         "scan_enabled": settings.scan_enabled or _preview(user),
+        "scan_busy": _busy(user),
         "buy_enabled": settings.payments_enabled or _pretend_pay(user),
         "demo": _preview(user),
         "buy_demo": _pretend_pay(user),
@@ -134,6 +141,8 @@ async def create_scan(body: ScanBody, db: AsyncSession = Depends(get_db), user: 
     demo = _preview(user)
     if not (settings.scan_enabled or demo):
         raise HTTPException(503, "Scanning isn't switched on yet.")
+    if _busy(user):
+        raise HTTPException(503, BUSY)
     key = scanner.photo_key(body.photo_url, user.id)
     if not key:
         raise HTTPException(400, "Upload the photo first.")

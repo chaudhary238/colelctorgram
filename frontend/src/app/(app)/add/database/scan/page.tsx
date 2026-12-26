@@ -62,7 +62,7 @@ function Scanner() {
 
   useEffect(() => { gone.current = false; return () => { gone.current = true; }; }, []);
   // Arriving with nothing to spend (or scanning off) belongs on the choice screen.
-  const blocked = stage === "photo" && (failed || (!!tokens && (!tokens.scan_enabled || tokens.balance <= 0)));
+  const blocked = stage === "photo" && (failed || (!!tokens && (!tokens.scan_enabled || tokens.scan_busy || tokens.balance <= 0)));
   // Nothing shows, and the camera isn't asked for, until we know scanning is allowed.
   const ready = !!tokens && !blocked;
   const camOn = ready && stage === "photo" && (!desktop || useCam);
@@ -121,12 +121,17 @@ function Scanner() {
     setStage("scanning");
     setStep(0);
     const timers = [setTimeout(() => setStep(1), 3500), setTimeout(() => setStep(2), 8000)];
+    // The server gives up after 45s; this also covers a stalled upload or a lost reply. The
+    // photo id stays the same, so trying again can't charge twice.
+    let giveUp: ReturnType<typeof setTimeout> | undefined;
+    const tooLong = new Promise<never>((_, no) => { giveUp = setTimeout(() => no(new Error("This is taking too long. Check your internet and try again, or fill it manually.")), 75_000); });
+    tooLong.catch(() => {});
     try {
-      const url = await uploadImage(photo.file, "uploads");
-      let r = await api.post<ScanResult>("/scans", { client_id: photo.id, photo_url: url, preview: example });
+      const url = await Promise.race([uploadImage(photo.file, "uploads"), tooLong]);
+      let r = await Promise.race([api.post<ScanResult>("/scans", { client_id: photo.id, photo_url: url, preview: example }), tooLong]);
       for (let i = 0; r.status === "processing" && i < 40 && !gone.current; i++) {
         await wait(1500);
-        r = await api.get<ScanResult>(`/scans/${r.id}`);
+        r = await Promise.race([api.get<ScanResult>(`/scans/${r.id}`), tooLong]);
       }
       setTokens({ balance: r.balance, of: r.of, free_fails_left: r.free_fails_left });
       track("ai_scan", { result: r.status });
@@ -146,6 +151,7 @@ function Scanner() {
       setStage("error");
     } finally {
       timers.forEach(clearTimeout);
+      clearTimeout(giveUp);
     }
   }
 

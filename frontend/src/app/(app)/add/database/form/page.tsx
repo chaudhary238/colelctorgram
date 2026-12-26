@@ -149,6 +149,7 @@ function EntryForm({ scan, confirmedNew }: { scan: ScanResult | null; confirmedN
         cover_url: photos[0],
         status: "intel",
         confirmed_new: isNew,
+        scan_id: ai ? scan?.id : null,
       });
       track("item_added", { method: scan ? "database_scan" : "database_entry", status: "intel" });
       for (const url of photos) {

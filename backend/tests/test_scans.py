@@ -297,3 +297,108 @@ async def test_listed_accounts_get_the_preview_and_nothing_else(client, ai, monk
     assert (await client.get("/v1/admin/console/team", headers=listed["headers"])).status_code == 403
     monkeypatch.setattr(settings, "anthropic_api_key", "k")   # real scanning replaces it
     assert not (await balance(client, listed))["demo"]
+
+
+# ── Admin report, grants, corrections ────────────────────────────────────────
+async def test_corrections_are_recorded_and_reported(client, db, ai):
+    from tests.test_integration_admin_console import make_admin
+
+    u, other, boss = [await signup_verified(client, h) for h in ("scanner9", "scanner8", "boss9")]
+    await make_admin(db, "boss9")
+    s = (await do_scan(client, ai, u)).json()
+    form = {"custom_title": "S.H.Figuarts Goku Ultra Instinct", "category": "figures", "status": "intel", "cover_url": s["photo_url"],
+            "confirmed_new": True, "value": 100, "scan_id": s["id"],
+            "fields": {"brand": "S.H.Figuarts (Bandai)", "type": "Statue", "franchise": "Other", "scale": "1/12", "_new": {"franchise": "brand new  show"}}}
+    # Someone else's scan id is ignored, not an error.
+    assert (await client.post("/v1/items", json=form, headers=other["headers"])).status_code == 201
+    r = await client.post("/v1/items", json=form, headers=u["headers"])
+    assert r.status_code == 201, r.text
+    row = (await db.execute(select(Scan).where(Scan.id == uuid.UUID(s["id"])).execution_options(populate_existing=True))).scalar_one()
+    assert row.corrections == {"changed": ["type"], "filled": ["scale"]}
+    assert row.added_sku == r.json()["sku"]
+
+    assert (await client.get("/v1/admin/console/scans", headers=u["headers"])).status_code == 403
+    rep = (await client.get("/v1/admin/console/scans", headers=boss["headers"])).json()
+    assert rep["status"] == {"new": 1} and rep["added"] == 1 and rep["added_unchanged"] == 0
+    assert rep["changed_fields"] == [["type", 1]] and rep["models"] == [{"model": "test", "scans": 1, "cost_inr": None}]
+    assert rep["users"] == [{"user": "scanner9", "scans": 1, "cost_inr": 0, "tokens_left": 9, "paid_inr": 0}]
+    await db.execute(update(Scan).values(model="gemini-3.1-flash-lite", input_tokens=1_000_000, output_tokens=0))
+    await db.commit()
+    paid = (await client.get("/v1/admin/console/scans", headers=boss["headers"])).json()
+    assert paid["users"][0]["cost_inr"] == paid["days"][0]["cost_inr"] == paid["recent"][0]["cost_inr"] == 22.5 and paid["days"][0]["scans"] == 1
+    assert rep["recent"][0]["user"] == "scanner9" and rep["recent"][0]["changed"] == ["type"]
+
+
+async def test_admin_gives_tokens(client, db, ai):
+    from tests.test_integration_admin_console import make_admin
+
+    u, boss = [await signup_verified(client, h) for h in ("lucky1", "boss8")]
+    await make_admin(db, "boss8")
+    url = f"/v1/admin/console/users/{u['id']}/action"
+    assert (await client.post(url, json={"action": "tokens", "amount": 5}, headers=u["headers"])).status_code == 403
+    assert (await client.post(url, json={"action": "tokens", "amount": 0}, headers=boss["headers"])).status_code == 422
+    r = await client.post(url, json={"action": "tokens", "amount": 5, "message": "Enjoy"}, headers=boss["headers"])
+    assert r.json()["result"] == "15 tokens now"
+    b = await balance(client, u)
+    assert (b["balance"], b["of"]) == (15, None)
+    assert await ledger_matches(db, u)
+    assert (await client.get("/v1/admin/console/users/lucky1", headers=boss["headers"])).json()["ai_tokens"] == 15
+
+
+def test_corrections_and_cost():
+    from app.services import llm
+
+    got = {"title": "A B", "category": "figures", "attrs": {"brand": "Mafex"}}
+    assert scanner.corrections(got, " a  b", "figures", {"brand": "Mafex"}) == {"changed": [], "filled": []}
+    assert scanner.corrections(got, "C", "diecast", {"make": "BMW"}) == {"changed": ["title", "category"], "filled": []}
+    assert llm.cost_inr("claude-haiku-5-5", 1_000_000, 1_000_000) == 54.0
+    assert llm.cost_inr("someone-elses-model", 1, 1) is None
+
+
+async def test_accuracy_script_judges(tmp_path, monkeypatch):
+    from app.services import llm
+    from scripts import scan_accuracy as acc
+
+    Image.new("RGB", (30, 30)).save(tmp_path / "a.jpg")
+    (tmp_path / "bad.jpg").write_bytes(b"not a photo")
+    (tmp_path / "answers.csv").write_text("file,title,category,brand,type,scale\na.jpg,Goku Ultra Instinct,figures,S.H.Figuarts (Bandai),Statue,1/12\nbad.jpg,,none,,,\n")
+    monkeypatch.setattr(settings, "anthropic_api_key", "k")
+
+    async def ask(models, **kw):
+        return llm.Answer(GOKU, models[0], 7500, 1000)
+    monkeypatch.setattr(llm, "ask", ask)
+    monkeypatch.setattr("sys.argv", ["x", str(tmp_path), "--models", "claude-haiku-5-5", "--yes"])
+    await acc.main()
+    out = (tmp_path / "results-claude-haiku-5-5.csv").read_text(encoding="utf-8-sig").splitlines()
+    assert out[1].startswith("a.jpg,right,") and ",type,scale," in out[1]
+    assert out[2].startswith("bad.jpg,error,")
+
+
+async def test_over_the_ai_limit_nothing_is_charged_and_the_card_steps_back(client, db, ai, monkeypatch):
+    from app.services import llm
+
+    u = await signup_verified(client, "patient1")
+    assert (await balance(client, u))["scan_busy"] is False
+    monkeypatch.setitem(llm._resting, "claude-opus-5-6", llm.time.time() + 3600)
+    r = await do_scan(client, ai, u)
+    assert r.status_code == 503 and "scanning right now" in r.json()["detail"]
+    b = await balance(client, u)
+    assert (b["scan_busy"], b["balance"], ai.calls) == (True, 10, 0)
+    monkeypatch.setitem(llm._resting, "claude-opus-5-6", llm.time.time() + 5)  # nearly over: just wait
+    assert (await do_scan(client, ai, u)).status_code == 200
+
+
+def test_a_brand_nobody_can_read_is_left_empty():
+    raw = {"identified": True, "title": "S.H.Figuarts Captain America (Infinity War)", "category": "figures",
+           "fields": {"brand": "S.H.Figuarts (Bandai)", "scale": "1/12", "franchise": "Marvel"}}
+    r = scanner.interpret({**raw, "maker_text": ""})
+    assert (r.title, r.attrs) == ("Captain America (Infinity War)", {"franchise": "Marvel"})
+    assert "brand" not in scanner.interpret({**raw, "maker_text": "MARVEL"}).attrs  # the film, not the maker
+    assert scanner._names("POPMART", "Pop Mart") and scanner._names("Hasbro", "Marvel Legends (Hasbro)")
+    r = scanner.interpret({**raw, "maker_text": "S.H. FIGUARTS"})
+    assert r.title == raw["title"] and r.attrs["scale"] == "1/12"
+
+
+def test_a_title_never_calls_an_item_fake():
+    for t in ("Thor MAFEX No. 104 (Counterfeit/Bootleg)", "Bootleg Thor MAFEX No. 104", "Thor MAFEX No. 104 - fake"):
+        assert scanner.interpret({"identified": True, "title": t, "category": "figures"}).title == "Thor MAFEX No. 104"

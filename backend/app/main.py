@@ -14,7 +14,7 @@ from app.workers.tasks import schedule_background_workers
 from app.routers import (
     auth, users, feed, catalogue, items, posts,
     listings, communities, events,
-    threads, notifications, search, media, admin, admin_console, rewards,
+    threads, notifications, search, media, admin, admin_console, admin_scans, rewards,
     cities, scans,
 )
 from app.routers.moderation import router as moderation_router
@@ -73,6 +73,7 @@ api_v1.include_router(cities.router)
 api_v1.include_router(media.router)
 api_v1.include_router(admin.router)
 api_v1.include_router(admin_console.router)
+api_v1.include_router(admin_scans.router)
 api_v1.include_router(admin_console.account_router)
 api_v1.include_router(moderation_router)
 api_v1.include_router(rewards.router)

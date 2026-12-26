@@ -36,7 +36,9 @@ function Chooser() {
     try { return acceptedThisVisit || localStorage.getItem(HIDE_KEY) === "1" ? null : "first"; } catch { return acceptedThisVisit ? null : "first"; }
   });
 
-  const off = failed || (tokens && !tokens.scan_enabled);
+  // Over the AI limit for now: same calm card as when scanning can't be reached.
+  const away = failed || !!tokens?.scan_busy;
+  const off = away || (tokens && !tokens.scan_enabled);
   // Admin preview only: /add/database?preview=out shows the out-of-tokens card.
   const asOut = !!tokens?.demo && preview === "out";
   const out = !off && tokens && (tokens.balance <= 0 || asOut);
@@ -54,7 +56,7 @@ function Chooser() {
               <div style={tile("var(--ink-ghost)")}><Sparkle size={20} strokeWidth={1.75} /></div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={h}>Scan with AI</div>
-                <div style={sub("var(--ink-mute)")}>{failed ? "Not available right now" : "Coming soon"}</div>
+                <div style={sub("var(--ink-mute)")}>{away ? "Busy right now, back later" : "Coming soon"}</div>
                 <div style={{ ...text, color: "var(--ink-mute)" }}>Take a photo and we&rsquo;ll fill in the details. For now, fill it manually.</div>
               </div>
             </div>

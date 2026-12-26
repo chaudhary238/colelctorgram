@@ -82,8 +82,10 @@ class Settings(BaseSettings):
 
     # AI scan (Add to database). Off until the chosen model's provider has a key.
     # Any claude-…, gpt-… or gemini-… model; backups are comma separated, tried in order.
-    scan_model: str = "claude-opus-5-6"
-    scan_backup_models: str = ""
+    # Gemini Flash-Lite (founder 2026-12-26). 3.1 first: on 12 real photos it named all 12, the
+    # newer 3.5 got 7 and was often overloaded. Each model has its own allowance.
+    scan_model: str = "gemini-3.1-flash-lite"
+    scan_backup_models: str = "gemini-3.5-flash-lite,gemini-3.8-flash"
     # Once per account. Raising it tops up existing accounts by the difference.
     # 100 while testing (founder 2026-12-26); the launch number is 10.
     scan_free_tokens: int = 100

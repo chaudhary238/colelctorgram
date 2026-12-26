@@ -19,11 +19,11 @@ import { setTokens, useTokens, type TokenBalance } from "@/lib/tokens";
 
 interface Order { id: string; tokens: number; amount: number; currency: string; demo: boolean; gateway_order_id: string | null; gateway_key: string | null }
 interface OrderState extends TokenBalance { status: "created" | "paid"; tokens: number }
-interface Event { id: string; kind: "free" | "scan" | "refund" | "purchase"; delta: number; created_at: string }
+interface Event { id: string; kind: "free" | "scan" | "refund" | "purchase" | "admin"; delta: number; created_at: string }
 interface Paid { razorpay_payment_id: string; razorpay_signature: string }
 type Checkout = new (o: Record<string, unknown>) => { open: () => void };
 
-const KIND: Record<Event["kind"], string> = { free: "Free tokens", scan: "AI scan", refund: "Returned: scan gave no result", purchase: "Bought" };
+const KIND: Record<Event["kind"], string> = { free: "Free tokens", scan: "AI scan", refund: "Returned: scan gave no result", purchase: "Bought", admin: "From the Scorred team" };
 const rupees = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN")}`;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

@@ -14,6 +14,8 @@ from app.models.item import Item, ItemPhoto, item_is_complete
 from app.models.catalogue import Catalogue
 from app.models.user import Follow, User
 from app.services.gamification import EARN_RULES, award_xp, resolve_referral
+from app.models.scan import Scan
+from app.services.scan import corrections
 from app.services.catalogue import resolve_or_create, norm_scale, resolved_item_facts
 
 logger = logging.getLogger(__name__)
@@ -35,6 +37,8 @@ class AddItemBody(BaseModel):
     fields: Optional[dict] = None
     # The contributor saw the close matches and said it is none of them: don't auto-link.
     confirmed_new: bool = False
+    # The AI scan this form was filled from, to record what the user had to correct.
+    scan_id: Optional[uuid.UUID] = None
     brand: Optional[str] = None
     scale: Optional[str] = None
     release_year: Optional[int] = None
@@ -276,6 +280,11 @@ async def add_item(
         # DV8 "NEW DB" chip — this add CREATED the catalogue entry (first
         # contributor). Flag regardless of the XP daily cap.
         item.is_new_to_db = not catalogue_matched
+        if body.scan_id:
+            scan = (await db.execute(select(Scan).where(Scan.id == body.scan_id, Scan.user_id == current_user.id))).scalar_one_or_none()
+            if scan and scan.result and not scan.corrections:
+                scan.added_sku = sku
+                scan.corrections = corrections(scan.result, body.custom_title, body.category or "", body.fields)
         await db.flush()
     # DV8 — adding earns +5; finishing (condition + price) earns +20 more. Both
     # dedup per item, so re-adds and later PATCHes can never double-grant.

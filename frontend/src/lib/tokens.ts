@@ -11,7 +11,7 @@ export interface TokenBalance {
   of: number | null;
 }
 export interface Tokens extends TokenBalance {
-  scan_enabled: boolean;
+  scan_enabled: boolean; scan_busy?: boolean;
   buy_enabled: boolean;
   /** Example scan results / pretend payments: development, and admins until the keys are set. */
   demo: boolean;

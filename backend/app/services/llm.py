@@ -6,21 +6,73 @@ models to have the next one take over when one is down, declines, or answers unu
 Schemas must stay inside what all three accept: every property required,
 additionalProperties false, no empty string in an enum.
 """
+import asyncio
 import base64
 import json
 import logging
+import re
+import time
 from dataclasses import dataclass
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from app.config import settings
 
 log = logging.getLogger(__name__)
 
-TIMEOUT = 40.0  # seconds per attempt
+TIMEOUT = 20.0  # seconds per attempt. Answers take 3-8s; one that hangs works on the next try
+TOTAL = 45.0  # seconds for the whole cascade, waiting and retries included: then the user is told
 MAX_OUTPUT = 6000  # thinking included
+
+
+# US$ per million tokens (input, output), list prices checked 2026-12-26. Only for the admin
+# report; a model that isn't here shows its cost as unknown.
+PRICES = {
+    "claude-opus-5-6": (4.0, 20.0),
+    "claude-sonnet-5-6": (2.0, 10.0),
+    "claude-haiku-5-5": (0.10, 0.50),
+    "gemini-3.1-flash-lite": (0.25, 1.50),
+    "gemini-3.5-flash-lite": (0.30, 2.50),
+    "gemini-3.8-flash": (1.50, 7.50),  # from 2027-01-01; half that until then
+}
+INR_PER_USD = 90
+
+
+def cost_inr(model: str, input_tokens: int, output_tokens: int) -> float | None:
+    """Slightly high when the instructions came from the cache, which is billed for less."""
+    price = PRICES.get(model)
+    return round((input_tokens * price[0] + output_tokens * price[1]) / 1e6 * INR_PER_USD, 2) if price else None
 
 
 class LLMError(Exception):
     """No model gave a usable answer."""
+
+
+# ── Usage limits ─────────────────────────────────────────────────────────────
+# A model that says "too many requests" is left alone until it can answer again, so the next
+# person goes straight to the backup. Free plans need this: Google counts per project, so all
+# our users share one small allowance per minute and per day. In memory: one server process.
+SHORT_WAIT = 20.0  # a limit that ends this soon is waited out instead of reported
+_resting: dict[str, float] = {}  # model → time.time() when it may be tried again
+
+
+def _rest_seconds(e: Exception, provider: str | None) -> float | None:
+    """How long to leave a model alone after this error. None = not a usage limit."""
+    if (getattr(e, "code", None) if provider == "gemini" else getattr(e, "status_code", None)) != 429:
+        return None
+    said = str(getattr(e, "details", "") or e)
+    if provider == "gemini" and re.search(r"per_?day", said, re.I):
+        now = datetime.now(ZoneInfo("America/Los_Angeles"))  # Google's daily count restarts at midnight there
+        return ((now + timedelta(days=1)).replace(hour=0, minute=1, second=0, microsecond=0) - now).total_seconds()
+    headers = getattr(getattr(e, "response", None), "headers", None) or {}
+    told = re.search(r"retryDelay\W+(\d+(?:\.\d+)?)s", said) or re.fullmatch(r"(\d+(?:\.\d+)?)", headers.get("retry-after") or "")
+    return min(float(told[1]) + 1, 86_400) if told else 60.0
+
+
+def resting_for(models: list[str]) -> float:
+    """Seconds until one of these models can be used; 0 = now."""
+    ready = usable(models)
+    return max(0.0, min(_resting.get(m, 0) for m in ready) - time.time()) if ready else 0.0
 
 
 @dataclass
@@ -49,19 +101,31 @@ def usable(models: list[str]) -> list[str]:
 
 
 async def ask(models: list[str], *, system: str, prompt: str, schema: dict, image: bytes | None = None) -> Answer:
-    ready = usable(models)[:3]  # more could outlast the 3 minutes after which a scan is refunded
+    end = time.monotonic() + TOTAL
+    if 0 < (pause := resting_for(models)) <= SHORT_WAIT:
+        await asyncio.sleep(pause)
+    # At most 3, best first (SCAN_MODEL, then SCAN_BACKUP_MODELS).
+    ready = [m for m in usable(models) if _resting.get(m, 0) <= time.time()][:3]
     for i, model in enumerate(ready):
+        left = end - time.monotonic()
+        if left < 3:  # not enough for an answer
+            log.warning("AI gave up after %.0fs without trying %s", TOTAL, model)
+            break
         provider = provider_of(model)
         # Retry only the last one; before that the next model is the better second try.
         retries = 1 if i == len(ready) - 1 else 0
         try:
-            text, *used = await _CALL[provider](_key(provider), model, system, prompt, schema, image, retries)
+            async with asyncio.timeout(left):
+                text, *used = await _CALL[provider](_key(provider), model, system, prompt, schema, image, retries)
             data = json.loads(text)
             if not isinstance(data, dict):
                 raise ValueError("answer is not an object")
             return Answer(data, *used)
         except Exception as e:  # each SDK has its own errors; any of them means "try the next"
             log.warning("AI model %s failed: %s: %s", model, type(e).__name__, str(e)[:300])
+            if (rest := _rest_seconds(e, provider)) is not None:
+                _resting[model] = time.time() + rest
+                log.warning("AI model %s is over its limit; resting it for %.0fs", model, rest)
     raise LLMError("no model answered")
 
 
@@ -114,7 +178,9 @@ async def _gemini(key, model, system, prompt, schema, image, retries):
     parts = [types.Part.from_text(text=prompt)]
     if image:
         parts.insert(0, types.Part.from_bytes(data=image, mime_type="image/jpeg"))
-    options = types.HttpOptions(timeout=int(TIMEOUT * 1000), retry_options=types.HttpRetryOptions(attempts=retries + 1))
+    options = types.HttpOptions(timeout=int(TIMEOUT * 1000), 
+                                # Not 429: retrying a used-up allowance only uses more of it.
+                                retry_options=types.HttpRetryOptions(attempts=retries + 1, http_status_codes=[408, 500, 502, 503, 504]))
     async with genai.Client(api_key=key, http_options=options).aio as client:
         res = await client.models.generate_content(
             model=model, contents=parts,

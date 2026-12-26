@@ -41,7 +41,7 @@ from app.models.thread import Message
 from app.models.trust import Report, UserBlock
 from app.models.user import Follow, User
 from app.routers.admin import EditCatalogueBody, edit_catalogue
-from app.services import feed_cache
+from app.services import feed_cache, tokens
 from app.services.auth import create_reset_token, hash_password
 from app.services.catalogue import CATALOGUE_CATEGORIES, hide_shared_photos, shared_photos
 from app.services.email import send_email, send_password_reset_email
@@ -812,7 +812,7 @@ async def console_user(handle: str, db: AsyncSession = Depends(get_db), _=Depend
     actors = await _users_by_id(db, [a.actor_id for a in acts] + [u.ban_requested_by])
     row = _user_row(u, vouches, reports)
     row.update({
-        "email": u.email, "xp": u.xp, "last_active_at": u.last_active_at.isoformat() if u.last_active_at else None,
+        "email": u.email, "xp": u.xp, "ai_tokens": (await tokens.account(db, u.id)).balance, "last_active_at": u.last_active_at.isoformat() if u.last_active_at else None,
         "suspended_until": u.suspended_until.isoformat() if u.suspended_until else None,
         "suspension_reason": u.suspension_reason, "first_start_badge": u.first_start_badge,
         "ban_requested_by": actors[u.ban_requested_by].name if u.ban_requested_by in actors else None,
@@ -825,7 +825,7 @@ async def console_user(handle: str, db: AsyncSession = Depends(get_db), _=Depend
 
 
 class UserActionBody(BaseModel):
-    action: str = Field(pattern="^(badge|unbadge|reset|xp|warn|suspend|unsuspend|ban|cancel_ban)$")
+    action: str = Field(pattern="^(badge|unbadge|reset|xp|tokens|warn|suspend|unsuspend|ban|cancel_ban)$")
     reason: str = ""
     message: str = ""
     notify: bool = True
@@ -868,6 +868,10 @@ async def console_user_action(user_id: uuid.UUID, body: UserActionBody, db: Asyn
         u.xp = old + body.amount
         if tier_index_of(u.xp) > tier_index_of(old):
             await _emit_rank_up(db, u, old, u.xp)
+    elif a == "tokens":
+        if body.amount <= 0:
+            raise HTTPException(status_code=422, detail="Enter a positive number of tokens")
+        result = f"{await tokens.grant(db, u.id, body.amount)} tokens now"
     elif a == "warn":
         u.warned_at, u.strikes = _now(), (u.strikes or 0) + 1
     elif a == "suspend":
@@ -882,12 +886,12 @@ async def console_user_action(user_id: uuid.UUID, body: UserActionBody, db: Asyn
     if a != "ban":
         log_action(db, admin, f"user.{a}", "user", str(u.id), f"@{u.handle}", reason=reason,
                    subject_user_id=u.id, meta={"days": body.days} if a == "suspend" else
-                   ({"amount": body.amount} if a == "xp" else ({"badge": body.badge} if a == "badge" else None)))
-    if body.notify and body.message.strip() and a in ("warn", "suspend", "unsuspend", "badge", "xp") or (
+                   ({"amount": body.amount} if a in ("xp", "tokens") else ({"badge": body.badge} if a == "badge" else None)))
+    if body.notify and body.message.strip() and a in ("warn", "suspend", "unsuspend", "badge", "xp", "tokens") or (
             a == "ban" and result == "banned" and body.message.strip()):
         await _moderation_notice(db, u.id, {"warn": "A warning on your account", "suspend": "Your account is suspended",
                                             "unsuspend": "Your account is active again", "badge": "You earned a badge",
-                                            "xp": "Bonus XP from the Scorred team",
+                                            "xp": "Bonus XP from the Scorred team", "tokens": "AI tokens from the Scorred team",
                                             "ban": "Your account has been banned"}[a], body.message.strip())
     await db.commit()  # same reason as decide(): the drawer reloads on this reply
     return {"ok": True, "result": result}
