@@ -89,7 +89,9 @@ class Settings(BaseSettings):
     scan_free_tokens: int = 100
     scan_daily_cap: int = 300   # all users together, so a bug or abuse can't run up the bill
     # Development only: canned scan results and pretend payments, for clicking through the flow.
-    # Admins get the same preview anywhere until the real keys are set (routers/scans.py).
+    # Admins and the @handles below get the same preview anywhere until the real keys are set
+    # (routers/scans.py). The list gives nothing else: no admin access.
+    scan_preview_users: str = "freeelf,avi"  # comma separated (founder 2026-12-26)
     scan_demo: bool = False
     scan_demo_delay: float = 3.0
 
@@ -97,6 +99,10 @@ class Settings(BaseSettings):
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""
     razorpay_webhook_secret: str = ""
+
+    @property
+    def scan_previewers(self) -> set[str]:
+        return {h.strip().lstrip("@").lower() for h in self.scan_preview_users.split(",") if h.strip()}
 
     @property
     def demo_scans(self) -> bool:

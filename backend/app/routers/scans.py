@@ -43,14 +43,18 @@ GATEWAY = "https://api.razorpay.com/v1"
 REAL = func.coalesce(Scan.model, "") != "demo"  # previews don't count towards any limit
 
 
+def _previewer(user: User) -> bool:
+    return user.is_admin or user.handle.lower() in settings.scan_previewers
+
+
 def _preview(user: User) -> bool:
-    """Example results instead of a real scan: development's demo mode, and for admins
-    anywhere until an AI key is set, so the team can try the design before launch."""
-    return settings.demo_scans or (user.is_admin and not settings.scan_enabled)
+    """Example results instead of a real scan: development's demo mode, and for admins and
+    listed accounts until an AI key is set, so the team can try the design before launch."""
+    return settings.demo_scans or (_previewer(user) and not settings.scan_enabled)
 
 
 def _pretend_pay(user: User) -> bool:
-    return settings.demo_scans or (user.is_admin and not settings.payments_enabled)
+    return settings.demo_scans or (_previewer(user) and not settings.payments_enabled)
 
 
 def _today() -> datetime:

@@ -284,3 +284,16 @@ async def test_admins_get_a_preview_until_keys_are_set(client, db, ai, monkeypat
     assert not b["demo"] and not b["buy_demo"] and b["scan_enabled"]
     assert (await client.post(f"/v1/tokens/orders/{o2['id']}/confirm", json=paid, headers=boss["headers"])).status_code == 400
     assert ai.calls == 0
+
+
+async def test_listed_accounts_get_the_preview_and_nothing_else(client, ai, monkeypatch):
+    listed, other = await signup_verified(client, "pv_listed"), await signup_verified(client, "pv_other")
+    monkeypatch.setattr(settings, "anthropic_api_key", "")
+    monkeypatch.setattr(settings, "scan_demo_delay", 0)
+    monkeypatch.setattr(settings, "scan_preview_users", " @PV_Listed , someone")
+    b, o = await balance(client, listed), await balance(client, other)
+    assert b["scan_enabled"] and b["demo"] and not o["scan_enabled"]
+    assert (await do_scan(client, ai, listed, preview="match")).status_code == 200
+    assert (await client.get("/v1/admin/console/team", headers=listed["headers"])).status_code == 403
+    monkeypatch.setattr(settings, "anthropic_api_key", "k")   # real scanning replaces it
+    assert not (await balance(client, listed))["demo"]

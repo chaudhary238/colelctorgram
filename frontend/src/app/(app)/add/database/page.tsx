@@ -141,7 +141,7 @@ function PreviewPanel({ onGuidelines }: { onGuidelines: () => void }) {
     <div style={{ marginTop: 10, borderRadius: 14, border: "1px dashed var(--border-strong)", overflow: "hidden" }}>
       <div style={{ padding: "12px 14px" }}>
         <div style={{ fontSize: 14, fontWeight: 700 }}>Preview the screens</div>
-        <div style={{ fontSize: 12.5, color: "var(--ink-mute)", marginTop: 2, lineHeight: 1.45 }}>Only admins see this. Results are examples, not read from your photo. Use any photo.</div>
+        <div style={{ fontSize: 12.5, color: "var(--ink-mute)", marginTop: 2, lineHeight: 1.45 }}>Only the test team sees this. Results are examples, not read from your photo. Use any photo.</div>
       </div>
       {links.map(([label, href]) => <Link key={href} href={href} style={row}>{label}<ChevronRight size={15} style={{ color: "var(--ink-faint)" }} /></Link>)}
       <button type="button" onClick={onGuidelines} style={row}>First-time guidelines<ChevronRight size={15} style={{ color: "var(--ink-faint)" }} /></button>
