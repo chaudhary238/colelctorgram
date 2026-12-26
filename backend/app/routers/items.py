@@ -195,10 +195,12 @@ async def add_item(
         raise HTTPException(status_code=400, detail="Either sku or custom_title required")
     if body.status not in VALID_ITEM_STATUSES:
         raise HTTPException(status_code=400, detail="Invalid item status")
-    # v9 (founder 2026-12-17): "What you paid" is mandatory when adding a copy you own,
-    # quick-add included; a pre-order needs its total price. It stays private and feeds
-    # the item page's price spread. Wishlist / DB-contribution rows have no price.
-    if body.status == "owned" and not (body.value and body.value > 0):
+    # v9 (founder 2026-12-17): "What you paid" is mandatory on the add forms; a pre-order
+    # needs its total price. It stays private and feeds the item page's price spread.
+    # Wishlist / DB-contribution rows have no price. One-tap add from the Database is
+    # exempt again (founder 2026-12-26): the item stays incomplete until it's finished.
+    one_tap = body.quick and body.sku
+    if body.status == "owned" and not one_tap and not (body.value and body.value > 0):
         raise HTTPException(status_code=422, detail="Add what you paid")
     if body.status == "preorder" and not ((body.preorder_total or 0) > 0 or (body.value or 0) > 0):
         raise HTTPException(status_code=422, detail="Add the total price")

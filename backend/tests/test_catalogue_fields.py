@@ -222,19 +222,27 @@ async def test_add_to_database_keeps_clean_fields(client, db):
 
 
 @pytest.mark.asyncio
-async def test_paid_price_is_mandatory_for_owned_and_preorder(client, db):
+async def test_paid_price_is_mandatory_except_one_tap_add(client, db):
     from app.models.catalogue import Catalogue
     db.add(Catalogue(sku="V9-$", title="Needs a price", brand="Bandai", category="figures"))
     await db.commit()
     u = await signup_verified(client, "payer")
-    no = await client.post("/v1/items", headers=u["headers"], json={"sku": "V9-$", "quick": True, "status": "owned"})
+    no = await client.post("/v1/items", headers=u["headers"], json={"sku": "V9-$", "status": "owned"})
     assert no.status_code == 422 and no.json()["detail"] == "Add what you paid"
     po = await client.post("/v1/items", headers=u["headers"], json={"sku": "V9-$", "status": "preorder"})
     assert po.status_code == 422
     wish = await client.post("/v1/items", headers=u["headers"], json={"sku": "V9-$", "status": "wishlist"})
     assert wish.status_code == 201                     # wishlist rows have no price
-    ok = await client.post("/v1/items", headers=u["headers"], json={"sku": "V9-$", "quick": True, "status": "owned", "value": 250000})
+    # One-tap add from the Database (founder 2026-12-26): no price, unfinished, and no ₹0
+    # in the price spread. It replaces the wishlist row; a second tap is refused.
+    ok = await client.post("/v1/items", headers=u["headers"], json={"sku": "V9-$", "quick": True, "status": "owned"})
     assert ok.status_code == 201, ok.text
+    assert ok.json()["complete_xp"] == 0 and ok.json()["add_xp"] > 0
+    col = (await client.get("/v1/users/payer/collection", headers=u["headers"])).json()
+    assert [i["is_complete"] for i in col["items"]] == [False] and col["portfolio"]["incomplete_count"] == 1
+    assert "0" not in [str(p) for p in (await client.get("/v1/catalogue/V9-$/prices")).json().get("prices", [])]
+    again = await client.post("/v1/items", headers=u["headers"], json={"sku": "V9-$", "quick": True, "status": "owned"})
+    assert again.status_code == 409
 
 
 @pytest.mark.asyncio

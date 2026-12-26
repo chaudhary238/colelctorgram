@@ -8,7 +8,6 @@ import { api } from "@/lib/api";
 import { useUser } from "@/lib/auth-context";
 import { ProductPhoto, Button, SealMark } from "@/components/ui";
 import { fireToast, fireXpToast } from "@/components/gamification";
-import { PaidPriceSheet } from "@/components/PaidPriceSheet";
 import { FilterSheet, AppliedFilterTags, SortDropdown, fsActiveCount, type FsField, type FsValues } from "@/components/FilterSheet";
 import { ADD_CATEGORIES } from "@/lib/catalog";
 import { compactCount, dbFilterFields } from "@/lib/catalogueFields";
@@ -197,30 +196,21 @@ function DatabasePageInner() {
     }
   }
 
-  // Quick add — v9 (founder 2026-12-17): "What you paid" is mandatory, so the Add pill
-  // asks for the price in a one-field sheet first; condition can follow later (+20 XP).
-  const [pricing, setPricing] = useState<DbItem | null>(null);
-  const [pricingBusy, setPricingBusy] = useState(false);
-  function quickAdd(it: DbItem) {
+  // Quick add — one tap, so several can be added in a row; condition and price come later
+  // (founder 2026-12-26, back to this from asking the price first).
+  async function quickAdd(it: DbItem) {
     if (OWNS(it.viewer_status)) { router.push(`/db/${encodeURIComponent(it.sku)}`); return; }
-    setPricing(it);
-  }
-  async function addWithPrice(it: DbItem, rupees: number) {
-    setPricingBusy(true);
     const prev = it.viewer_status;
     const set = (to: string | null, d: number) => setItems((p) => p?.map((x) => (x.sku === it.sku ? { ...x, viewer_status: to, owners_count: Math.max(0, x.owners_count + d) } : x)) ?? p);
     set("owned", 1);
     try {
-      const res = await api.post<{ id: string; add_xp?: number; complete_xp?: number }>("/items", { sku: it.sku, quick: true, status: "owned", value: rupees * 100, value_currency: "INR" });
+      const res = await api.post<{ id: string; add_xp?: number; complete_xp?: number }>("/items", { sku: it.sku, quick: true, status: "owned" });
       if (res.add_xp && res.add_xp > 0) fireXpToast(res.add_xp, "Added to collection");
       else fireToast("Added to collection");
-      if (!(res.complete_xp && res.complete_xp > 0)) setTimeout(() => fireToast("+20 XP when you add the condition"), 2500);
+      if (!(res.complete_xp && res.complete_xp > 0)) setTimeout(() => fireToast("+20 XP when you add condition & price"), 2500);
     } catch (e) {
       if (e instanceof Error && e.message === "Already in your collection") fireToast("Already in your collection");
       else { set(prev, -1); fireToast(e instanceof Error && e.message ? e.message : "Couldn't add to your collection"); }
-    } finally {
-      setPricingBusy(false);
-      setPricing(null);
     }
   }
 
@@ -336,7 +326,6 @@ function DatabasePageInner() {
         />
       )}
       {infoOpen && <DbInfoSheet onClose={() => setInfoOpen(false)} />}
-      {pricing && <PaidPriceSheet title={pricing.title} busy={pricingBusy} onClose={() => setPricing(null)} onConfirm={(r) => addWithPrice(pricing, r)} />}
     </div>
   );
 }
