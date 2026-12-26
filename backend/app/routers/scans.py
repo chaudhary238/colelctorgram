@@ -12,6 +12,7 @@ import json
 import logging
 import uuid
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -39,6 +40,7 @@ FREE_FAILS_PER_DAY = 3
 STALE = timedelta(minutes=3)  # longer than the model call can take, retry included
 IST = timezone(timedelta(hours=5, minutes=30))
 GATEWAY = "https://api.razorpay.com/v1"
+REAL = func.coalesce(Scan.model, "") != "demo"  # previews don't count towards any limit
 
 
 def _preview(user: User) -> bool:
@@ -57,7 +59,7 @@ def _today() -> datetime:
 
 async def _fails_left(db: AsyncSession, user_id) -> int:
     n = (await db.execute(select(func.count()).select_from(Scan).where(
-        Scan.user_id == user_id, Scan.status == "unidentified", Scan.created_at >= _today()))).scalar_one()
+        Scan.user_id == user_id, Scan.status == "unidentified", REAL, Scan.created_at >= _today()))).scalar_one()
     return max(0, FREE_FAILS_PER_DAY - n)
 
 
@@ -102,6 +104,8 @@ async def token_history(db: AsyncSession = Depends(get_db), user: User = Depends
 class ScanBody(BaseModel):
     client_id: str = Field(min_length=8, max_length=64)
     photo_url: str = Field(max_length=600)
+    # Which example to show in a preview. Ignored on a real scan.
+    preview: Literal["new", "match", "unidentified", "error"] = "new"
 
 
 async def _scan_out(db: AsyncSession, s: Scan) -> dict:
@@ -137,10 +141,9 @@ async def create_scan(body: ScanBody, db: AsyncSession = Depends(get_db), user: 
     await _release_stale(db, uid)
     if not await _fails_left(db, uid):
         raise HTTPException(429, "You've used today's free retries. Scan again tomorrow, or fill it manually.")
-    today = (await db.execute(select(func.count()).select_from(Scan).where(Scan.created_at >= _today()))).scalar_one()
+    today = (await db.execute(select(func.count()).select_from(Scan).where(REAL, Scan.created_at >= _today()))).scalar_one()
     if today >= settings.scan_daily_cap:
         raise HTTPException(503, "Scanning is full for today. Please try again tomorrow, or fill it manually.")
-    nth = (await db.execute(select(func.count()).select_from(Scan).where(Scan.user_id == uid))).scalar_one()
 
     await tokens.account(db, uid)
     s = Scan(user_id=uid, client_id=body.client_id, photo_url=body.photo_url, status="processing")
@@ -157,7 +160,7 @@ async def create_scan(body: ScanBody, db: AsyncSession = Depends(get_db), user: 
 
     status, values = "failed", {}
     try:
-        r = await scanner.read_photo(key, nth, demo)
+        r = await scanner.read_photo(key, body.preview if demo else None)
         values = {"model": r.model, "input_tokens": r.input_tokens, "output_tokens": r.output_tokens}
         if not r.identified:
             status = "unidentified"

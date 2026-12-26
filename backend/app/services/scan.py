@@ -144,20 +144,23 @@ def interpret(raw: dict, **usage) -> Reading:
     return Reading(True, title, cat, attrs, **usage)
 
 
-async def read_photo(key: str, nth: int = 0, demo: bool = False) -> Reading:
+async def read_photo(key: str, preview: str | None = None) -> Reading:
     image = await asyncio.to_thread(_prepare, key)
-    if demo:
-        return await _demo(nth)
+    if preview:
+        return await _demo(preview)
     return await _ask(image)
 
 
-async def _demo(nth: int) -> Reading:
-    """Preview: walks through new item → already there → not identified."""
+PREVIEWS = ("new", "match", "unidentified", "error")
+
+
+async def _demo(result: str) -> Reading:
+    """Preview: the chosen example result, whatever the photo shows."""
     await asyncio.sleep(settings.scan_demo_delay)
-    title = "S.H.Figuarts · Vegeta Super Saiyan Blue"
-    if nth % 3 == 2:
+    if result == "error":
+        raise ScanError("Scanning isn't available right now. Please try again in a minute.")
+    if result == "unidentified":
         return Reading(False, model="demo")
-    if nth % 3 == 1:
-        title = "demo:first-entry"
+    title = "demo:first-entry" if result == "match" else "S.H.Figuarts · Vegeta Super Saiyan Blue"
     return Reading(True, title, "figures",
                    {"brand": "S.H.Figuarts (Bandai)", "type": "Action figure", "franchise": "Dragon Ball"}, model="demo")

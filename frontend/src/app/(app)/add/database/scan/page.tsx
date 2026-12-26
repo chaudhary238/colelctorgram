@@ -7,9 +7,9 @@
  * one click away.
  * Nothing is uploaded and no token is used until "Use photo".
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Box, Camera, ImageIcon, Info, Layers, PencilLine, PlusCircle, ScanLine, Upload, User, X, Zap } from "lucide-react";
 import { DetailHeader } from "@/components/DetailHeader";
 import { ProductPhoto } from "@/components/ui";
@@ -39,7 +39,8 @@ const big = (kind: "red" | "glass" | "grey"): React.CSSProperties => ({
 
 function Scanner() {
   const router = useRouter();
-  const { tokens } = useTokens();
+  const { tokens, failed } = useTokens();
+  const example = useSearchParams().get("result") ?? undefined; // admin preview; the server ignores it on a real scan
   const light = useMediaQuery("(min-width: 1024px)"); // same line as the sidebar layout
   const mouse = useMediaQuery("(pointer: fine)");
   const desktop = light && mouse;
@@ -58,11 +59,13 @@ function Scanner() {
   const picker = useRef<HTMLInputElement>(null);
   const gone = useRef(false);
 
-  const camOn = stage === "photo" && (!desktop || useCam);
 
   useEffect(() => { gone.current = false; return () => { gone.current = true; }; }, []);
   // Arriving with nothing to spend (or scanning off) belongs on the choice screen.
-  const blocked = stage === "photo" && !!tokens && (!tokens.scan_enabled || tokens.balance <= 0);
+  const blocked = stage === "photo" && (failed || (!!tokens && (!tokens.scan_enabled || tokens.balance <= 0)));
+  // Nothing shows, and the camera isn't asked for, until we know scanning is allowed.
+  const ready = !!tokens && !blocked;
+  const camOn = ready && stage === "photo" && (!desktop || useCam);
   useEffect(() => { if (blocked) router.replace("/add/database"); }, [blocked, router]);
 
   useEffect(() => {
@@ -120,7 +123,7 @@ function Scanner() {
     const timers = [setTimeout(() => setStep(1), 3500), setTimeout(() => setStep(2), 8000)];
     try {
       const url = await uploadImage(photo.file, "uploads");
-      let r = await api.post<ScanResult>("/scans", { client_id: photo.id, photo_url: url });
+      let r = await api.post<ScanResult>("/scans", { client_id: photo.id, photo_url: url, preview: example });
       for (let i = 0; r.status === "processing" && i < 40 && !gone.current; i++) {
         await wait(1500);
         r = await api.get<ScanResult>(`/scans/${r.id}`);
@@ -150,6 +153,7 @@ function Scanner() {
   const manual = <Link href="/add/database/form" replace style={big("grey")}><PencilLine size={17} /> Fill it manually</Link>;
   const count = tokens ? tokenCount(tokens) : "";
   const showDrop = stage === "photo" && desktop && !useCam;
+  if (!ready) return <div className="w-full max-w-[680px] h-screen" aria-busy="true" />;
 
   return (
     <div className={light ? "relative w-full max-w-[680px] h-screen flex flex-col overflow-hidden" : "fixed inset-0 z-40 flex flex-col overflow-hidden"}
@@ -328,5 +332,5 @@ function Sheet({ label, onClose, children }: { label: string; onClose?: () => vo
 
 export default function ScanPage() {
   const { user } = useUser();
-  return user ? <Scanner /> : null;
+  return user ? <Suspense fallback={null}><Scanner /></Suspense> : null;
 }

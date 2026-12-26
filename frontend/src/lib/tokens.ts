@@ -21,8 +21,12 @@ export interface Tokens extends TokenBalance {
 }
 
 const EVENT = "ch:tokens";
+// Last known balance, so going between pages doesn't blank it. Signing out reloads the app,
+// which clears it.
+let last: Tokens | null = null;
 
 export function setTokens(change: Partial<Tokens>) {
+  if (last) last = { ...last, ...change };
   window.dispatchEvent(new CustomEvent(EVENT, { detail: change }));
 }
 
@@ -30,12 +34,12 @@ export const tokenCount = (t: TokenBalance) => (t.of ? `${t.balance}/${t.of}` : 
 
 /** null while loading or if the balance can't be read (the caller then shows nothing). */
 export function useTokens(on = true): { tokens: Tokens | null; failed: boolean } {
-  const [tokens, set] = useState<Tokens | null>(null);
+  const [tokens, set] = useState<Tokens | null>(last);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!on) return;
     let alive = true;
-    api.get<Tokens>("/tokens").then((t) => { if (alive) set(t); }).catch(() => { if (alive) setFailed(true); });
+    api.get<Tokens>("/tokens").then((t) => { last = t; if (alive) set(t); }).catch(() => { if (alive) setFailed(true); });
     const onChange = (e: Event) => set((t) => (t ? { ...t, ...(e as CustomEvent<Partial<Tokens>>).detail } : t));
     window.addEventListener(EVENT, onChange);
     return () => { alive = false; window.removeEventListener(EVENT, onChange); };

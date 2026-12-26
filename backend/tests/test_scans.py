@@ -105,6 +105,11 @@ async def test_match_then_not_my_item_creates_a_separate_entry(client, db, ai):
     assert (await balance(client, u))["balance"] == 9        # no extra token
 
 
+async def test_preview_choice_is_ignored_on_a_real_scan(client, ai):
+    u = await signup_verified(client, "scan_real")
+    assert (await do_scan(client, ai, u, preview="unidentified")).json()["status"] == "new" and ai.calls == 1
+
+
 async def test_unidentified_is_free_three_times_then_stops(client, db, ai):
     u = await signup_verified(client, "scan_blur")
     ai.reply = {"identified": False, "title": "", "category": "", "fields": {}}
@@ -262,13 +267,15 @@ async def test_admins_get_a_preview_until_keys_are_set(client, db, ai, monkeypat
     b, p = await balance(client, boss), await balance(client, user)
     assert b["scan_enabled"] and b["demo"] and b["buy_enabled"] and b["buy_demo"]
     assert not (p["scan_enabled"] or p["demo"] or p["buy_enabled"] or p["buy_demo"])
-    assert (await do_scan(client, ai, boss)).json()["status"] == "new"
+    for want in ("new", "new", "error", *["unidentified"] * 4):  # chosen, not a surprise; no daily stop
+        r = (await do_scan(client, ai, boss, preview=want)).json()
+        assert r["status"] == ("failed" if want == "error" else want) and r["free_fails_left"] == 3
     assert (await do_scan(client, ai, user)).status_code == 503
     o = (await client.post("/v1/tokens/orders", json={"pack_id": "p25"}, headers=boss["headers"])).json()
     paid = {"payment_id": "demo", "signature": "demo"}
     url = f"/v1/tokens/orders/{o['id']}/confirm"
     assert (await client.post("/v1/tokens/orders", json={"pack_id": "p25"}, headers=user["headers"])).status_code == 503
-    assert (await client.post(url, json=paid, headers=boss["headers"])).json()["balance"] == 34
+    assert (await client.post(url, json=paid, headers=boss["headers"])).json()["balance"] == 33
     # Once the keys exist everyone is on the real thing, and a pretend order is worth nothing.
     o2 = (await client.post("/v1/tokens/orders", json={"pack_id": "p25"}, headers=boss["headers"])).json()
     for k in ("anthropic_api_key", "razorpay_key_id", "razorpay_key_secret", "razorpay_webhook_secret"):
