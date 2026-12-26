@@ -2,7 +2,7 @@
 
 Scan: reserve a token and commit → ask the model with no database connection held → settle.
 A photo we can't identify, or any error, gives the token back.
-Tokens: 10 free once per account; packs are bought through Razorpay. Tokens are added only
+Tokens: some free once per account; packs are bought through Razorpay. Tokens are added only
 after the gateway confirms the money was captured, whichever of the two paths (return to the
 page, or webhook) gets there first.
 """
@@ -41,6 +41,16 @@ IST = timezone(timedelta(hours=5, minutes=30))
 GATEWAY = "https://api.razorpay.com/v1"
 
 
+def _preview(user: User) -> bool:
+    """Example results instead of a real scan: development's demo mode, and for admins
+    anywhere until an AI key is set, so the team can try the design before launch."""
+    return settings.demo_scans or (user.is_admin and not settings.scan_enabled)
+
+
+def _pretend_pay(user: User) -> bool:
+    return settings.demo_scans or (user.is_admin and not settings.payments_enabled)
+
+
 def _today() -> datetime:
     return datetime.now(IST).replace(hour=0, minute=0, second=0, microsecond=0)
 
@@ -71,9 +81,10 @@ async def my_tokens(db: AsyncSession = Depends(get_db), user: User = Depends(get
     a = await tokens.account(db, user.id)
     return {
         **_balance_out(a),
-        "scan_enabled": settings.scan_enabled,
-        "buy_enabled": settings.payments_enabled,
-        "demo": settings.demo_scans,
+        "scan_enabled": settings.scan_enabled or _preview(user),
+        "buy_enabled": settings.payments_enabled or _pretend_pay(user),
+        "demo": _preview(user),
+        "buy_demo": _pretend_pay(user),
         "free_fails_left": await _fails_left(db, user.id),
         "packs": [{"id": k, **v} for k, v in tokens.PACKS.items()],
     }
@@ -112,7 +123,8 @@ async def _scan_out(db: AsyncSession, s: Scan) -> dict:
 
 @router.post("/scans", dependencies=[Depends(rate_limit_user("scan"))])
 async def create_scan(body: ScanBody, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
-    if not settings.scan_enabled:
+    demo = _preview(user)
+    if not (settings.scan_enabled or demo):
         raise HTTPException(503, "Scanning isn't switched on yet.")
     key = scanner.photo_key(body.photo_url, user.id)
     if not key:
@@ -145,7 +157,7 @@ async def create_scan(body: ScanBody, db: AsyncSession = Depends(get_db), user: 
 
     status, values = "failed", {}
     try:
-        r = await scanner.read_photo(key, nth)
+        r = await scanner.read_photo(key, nth, demo)
         values = {"model": r.model, "input_tokens": r.input_tokens, "output_tokens": r.output_tokens}
         if not r.identified:
             status = "unidentified"
@@ -231,16 +243,17 @@ async def create_order(body: OrderBody, db: AsyncSession = Depends(get_db), user
     pack = tokens.PACKS.get(body.pack_id)
     if not pack:
         raise HTTPException(400, "Unknown pack")
-    if not settings.payments_enabled:
+    demo = _pretend_pay(user)
+    if not (settings.payments_enabled or demo):
         raise HTTPException(503, "Buying tokens isn't open yet.")
     o = TokenOrder(id=uuid.uuid4(), user_id=user.id, pack_id=body.pack_id, tokens=pack["tokens"], amount=pack["amount"], currency="INR", status="created")
-    if not settings.demo_scans:
+    if not demo:
         made = await _gateway("POST", "/orders", json={"amount": o.amount, "currency": o.currency, "receipt": str(o.id)})
         o.gateway_order_id = made["id"]
     db.add(o)
     await db.commit()  # must exist before the gateway can call back
     return {"id": str(o.id), "tokens": o.tokens, "amount": o.amount, "currency": o.currency,
-            "demo": settings.demo_scans, "gateway_order_id": o.gateway_order_id, "gateway_key": settings.razorpay_key_id or None}
+            "demo": demo, "gateway_order_id": o.gateway_order_id, "gateway_key": settings.razorpay_key_id or None}
 
 
 @router.post("/tokens/orders/{order_id}/confirm")
@@ -248,7 +261,9 @@ async def confirm_order(order_id: uuid.UUID, body: PaidBody, db: AsyncSession = 
     """The browser is back from checkout. Still `created` = the money isn't captured yet."""
     o = await _own_order(db, order_id, user)
     if o.status != "paid":
-        if settings.demo_scans:
+        if o.gateway_order_id is None:  # made as a pretend payment
+            if not _pretend_pay(user):
+                raise HTTPException(400, "This payment couldn't be verified.")
             await tokens.credit_order(db, o, f"demo-{o.id}")
         else:
             if not _signed(settings.razorpay_key_secret, f"{o.gateway_order_id}|{body.payment_id}".encode(), body.signature):

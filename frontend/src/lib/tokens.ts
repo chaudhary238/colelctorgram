@@ -13,8 +13,9 @@ export interface TokenBalance {
 export interface Tokens extends TokenBalance {
   scan_enabled: boolean;
   buy_enabled: boolean;
-  /** Development only: canned results, no real payments. */
+  /** Example scan results / pretend payments: development, and admins until the keys are set. */
   demo: boolean;
+  buy_demo: boolean;
   free_fails_left: number;
   packs: { id: string; tokens: number; amount: number }[]; // amount in paise
 }

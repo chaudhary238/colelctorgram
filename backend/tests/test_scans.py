@@ -29,6 +29,7 @@ def ai(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "scan_model", "claude-opus-5-6")
     monkeypatch.setattr(settings, "scan_backup_models", "")
     monkeypatch.setattr(settings, "scan_demo", False)
+    monkeypatch.setattr(settings, "scan_free_tokens", 10)
     monkeypatch.setattr(settings, "r2_access_key_id", "")
     monkeypatch.setattr(scanner, "MEDIA_LOCAL_DIR", tmp_path)
 
@@ -170,6 +171,7 @@ def gateway(monkeypatch):
     for k in ("razorpay_key_id", "razorpay_key_secret", "razorpay_webhook_secret"):
         monkeypatch.setattr(settings, k, k)
     monkeypatch.setattr(settings, "scan_demo", False)
+    monkeypatch.setattr(settings, "scan_free_tokens", 10)
     payments: dict = {}
 
     async def call(method, path, **kw):
@@ -234,3 +236,44 @@ def test_request_schema_covers_every_field_and_stays_strict():
     s = scanner._schema()["properties"]["fields"]
     assert set(s["required"]) == set(s["properties"]) == set(scanner.FIELD_IDS)
     assert "S.H.Figuarts (Bandai)" in scanner._system()
+
+
+async def test_raising_the_free_amount_tops_up_once(client, db, ai, monkeypatch):
+    u = await signup_verified(client, "topup")
+    await do_scan(client, ai, u)
+    monkeypatch.setattr(settings, "scan_free_tokens", 100)
+    for b in await asyncio.gather(*(balance(client, u) for _ in range(4))):
+        assert (b["balance"], b["of"]) == (99, 100)
+    monkeypatch.setattr(settings, "scan_free_tokens", 10)   # lowering it takes nothing away
+    assert (await balance(client, u))["balance"] == 99
+    assert await ledger_matches(db, u)
+
+
+async def test_admins_get_a_preview_until_keys_are_set(client, db, ai, monkeypatch):
+    from app.models.user import User
+    boss, user = await signup_verified(client, "boss_pv"), await signup_verified(client, "plain_pv")
+    await db.execute(update(User).where(User.handle == "boss_pv").values(is_admin=True))
+    await db.commit()
+    monkeypatch.setattr(settings, "anthropic_api_key", "")
+    monkeypatch.setattr(settings, "scan_backup_models", "")
+    monkeypatch.setattr(settings, "scan_demo_delay", 0)
+    for k in ("razorpay_key_id", "razorpay_key_secret", "razorpay_webhook_secret"):
+        monkeypatch.setattr(settings, k, "")
+    b, p = await balance(client, boss), await balance(client, user)
+    assert b["scan_enabled"] and b["demo"] and b["buy_enabled"] and b["buy_demo"]
+    assert not (p["scan_enabled"] or p["demo"] or p["buy_enabled"] or p["buy_demo"])
+    assert (await do_scan(client, ai, boss)).json()["status"] == "new"
+    assert (await do_scan(client, ai, user)).status_code == 503
+    o = (await client.post("/v1/tokens/orders", json={"pack_id": "p25"}, headers=boss["headers"])).json()
+    paid = {"payment_id": "demo", "signature": "demo"}
+    url = f"/v1/tokens/orders/{o['id']}/confirm"
+    assert (await client.post("/v1/tokens/orders", json={"pack_id": "p25"}, headers=user["headers"])).status_code == 503
+    assert (await client.post(url, json=paid, headers=boss["headers"])).json()["balance"] == 34
+    # Once the keys exist everyone is on the real thing, and a pretend order is worth nothing.
+    o2 = (await client.post("/v1/tokens/orders", json={"pack_id": "p25"}, headers=boss["headers"])).json()
+    for k in ("anthropic_api_key", "razorpay_key_id", "razorpay_key_secret", "razorpay_webhook_secret"):
+        monkeypatch.setattr(settings, k, "k")
+    b = await balance(client, boss)
+    assert not b["demo"] and not b["buy_demo"] and b["scan_enabled"]
+    assert (await client.post(f"/v1/tokens/orders/{o2['id']}/confirm", json=paid, headers=boss["headers"])).status_code == 400
+    assert ai.calls == 0

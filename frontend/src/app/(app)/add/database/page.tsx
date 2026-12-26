@@ -121,7 +121,7 @@ function Chooser() {
 }
 
 function DemoNote() {
-  return <div style={{ textAlign: "center", fontSize: 12, color: "var(--ink-mute)" }}>Demo mode: scan results are examples, not read from your photo.</div>;
+  return <div style={{ textAlign: "center", fontSize: 12, color: "var(--ink-mute)" }}>Preview: scan results are examples, not read from your photo.</div>;
 }
 
 export default function AddToDatabaseChoicePage() {

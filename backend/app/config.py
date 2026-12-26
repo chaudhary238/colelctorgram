@@ -84,9 +84,12 @@ class Settings(BaseSettings):
     # Any claude-…, gpt-… or gemini-… model; backups are comma separated, tried in order.
     scan_model: str = "claude-opus-5-6"
     scan_backup_models: str = ""
-    scan_free_tokens: int = 10  # once per account
+    # Once per account. Raising it tops up existing accounts by the difference.
+    # 100 while testing (founder 2026-12-26); the launch number is 10.
+    scan_free_tokens: int = 100
     scan_daily_cap: int = 300   # all users together, so a bug or abuse can't run up the bill
     # Development only: canned scan results and pretend payments, for clicking through the flow.
+    # Admins get the same preview anywhere until the real keys are set (routers/scans.py).
     scan_demo: bool = False
     scan_demo_delay: float = 3.0
 

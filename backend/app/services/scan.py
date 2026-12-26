@@ -144,15 +144,15 @@ def interpret(raw: dict, **usage) -> Reading:
     return Reading(True, title, cat, attrs, **usage)
 
 
-async def read_photo(key: str, nth: int = 0) -> Reading:
+async def read_photo(key: str, nth: int = 0, demo: bool = False) -> Reading:
     image = await asyncio.to_thread(_prepare, key)
-    if settings.demo_scans:
+    if demo:
         return await _demo(nth)
     return await _ask(image)
 
 
 async def _demo(nth: int) -> Reading:
-    """Development only: walks through new item → already there → not identified."""
+    """Preview: walks through new item → already there → not identified."""
     await asyncio.sleep(settings.scan_demo_delay)
     title = "S.H.Figuarts · Vegeta Super Saiyan Blue"
     if nth % 3 == 2:

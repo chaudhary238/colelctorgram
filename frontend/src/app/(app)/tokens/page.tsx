@@ -155,7 +155,7 @@ function TokensInner() {
             {!tokens.buy_enabled ? "Buying opens soon" : busy ? "Opening payment…" : `Pay ${rupees(pack.amount)}`}
           </button>
           <div style={{ textAlign: "center", fontSize: 12.5, color: "var(--ink-mute)", marginTop: 9 }}>
-            {tokens.demo ? "Demo mode: no real payment is made" : tokens.buy_enabled ? "UPI, cards and net banking accepted" : "You’ll be able to pay by UPI, card or net banking"}
+            {tokens.buy_demo ? "Preview: no real payment is made" : tokens.buy_enabled ? "UPI, cards and net banking accepted" : "You’ll be able to pay by UPI, card or net banking"}
           </div>
         </div>
       )}

@@ -42,6 +42,12 @@ async def account(db: AsyncSession, user_id: uuid.UUID) -> TokenAccount:
     )).first()
     if opened and free:
         await _event(db, user_id, free, "free", str(user_id))
+    elif not opened:
+        # The free amount was raised since this account opened: add the difference, once.
+        had = select(TokenAccount.free_total).where(TokenAccount.user_id == user_id, TokenAccount.free_total < free).with_for_update()
+        was = (await db.execute(had)).scalar_one_or_none()
+        if was is not None and await _event(db, user_id, free - was, "free", f"{user_id}:{free}"):
+            await _add(db, user_id, balance=TokenAccount.balance + (free - was), free_total=free)
     return (await db.execute(
         select(TokenAccount).where(TokenAccount.user_id == user_id).execution_options(populate_existing=True)
     )).scalar_one()
