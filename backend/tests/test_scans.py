@@ -402,3 +402,18 @@ def test_a_brand_nobody_can_read_is_left_empty():
 def test_a_title_never_calls_an_item_fake():
     for t in ("Thor MAFEX No. 104 (Counterfeit/Bootleg)", "Bootleg Thor MAFEX No. 104", "Thor MAFEX No. 104 - fake"):
         assert scanner.interpret({"identified": True, "title": t, "category": "figures"}).title == "Thor MAFEX No. 104"
+
+
+def test_listed_names_first_then_other_and_a_safe_description():
+    def read(**kw):
+        return scanner.interpret({"identified": True, "title": "Optimus Prime", "category": "figures", "maker_text": "MAFEX", "fields": {}, **kw})
+    assert read(fields={"brand": "MAFEX"}).attrs == {"brand": "Mafex (Medicom)"}
+    assert read(fields={"brand": "Yolopark", "type": "Robot", "franchise": "transformers"}, maker_text="yolopark").attrs == {
+        "brand": "Other", "brand__new": "Yolopark", "franchise": "Transformers"}  # "Robot" isn't one of our types
+    assert read(fields={"scale": "1/15"}, maker_text="MAFEX").attrs == {}  # no brand read: no scale
+    assert read(fields={"brand": "Mafex", "scale": "1/15"}).attrs == {"brand": "Mafex (Medicom)", "scale": "Other", "scale__new": "1/15"}
+    assert read(description=" A red  robot. ").description == "A red robot."
+    assert read(description="A bootleg robot.").description == ""
+    assert read(fields={"brand": "Hot Toys"}, maker_text="", description="A Hot Toys robot.").description == ""
+    r = read(title="Ferrari F40 1/64 Scale Taisan", fields={"scale": "1/64"}, maker_text="", description="A detailed 1/64 scale diecast car.")
+    assert (r.title, r.description, r.attrs) == ("Ferrari F40 Taisan", "A detailed diecast car.", {})

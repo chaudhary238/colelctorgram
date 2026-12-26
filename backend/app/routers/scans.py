@@ -181,7 +181,7 @@ async def create_scan(body: ScanBody, db: AsyncSession = Depends(get_db), user: 
             hit = await _match(db, r)
             status = "match" if hit else "new"
             title = "" if r.title.startswith("demo:") else r.title
-            values |= {"matched_sku": hit, "result": {"title": title, "category": r.category, "attrs": r.attrs}}
+            values |= {"matched_sku": hit, "result": {"title": title, "category": r.category, "attrs": r.attrs, "description": r.description}}
     except scanner.ScanError as e:
         values["error"] = str(e)
     except Exception:

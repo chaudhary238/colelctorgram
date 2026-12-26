@@ -90,7 +90,7 @@ function EntryForm({ scan, confirmedNew }: { scan: ScanResult | null; confirmedN
   const ai = scan?.result ?? null;
   const draftId = scan?.id ?? "manual";
   const [start] = useState<Draft>(() => takeDraft(draftId) ?? {
-    title: ai?.title ?? "", cat: ai?.category ?? "figures", attrs: ai?.attrs ?? {}, est: "", desc: "", photos: scan ? [scan.photo_url] : [],
+    title: ai?.title ?? "", cat: ai?.category ?? "figures", attrs: ai?.attrs ?? {}, est: "", desc: ai?.description ?? "", photos: scan ? [scan.photo_url] : [],
   });
 
   const [title, setTitle] = useState(start.title);
@@ -112,7 +112,7 @@ function EntryForm({ scan, confirmedNew }: { scan: ScanResult | null; confirmedN
 
   // "We filled in 5 of 8 details": title, category, the category's fields, price, description.
   const aiFields = ai ? dbFormFields(ai.category, ai.attrs) : [];
-  const aiFilled = ai ? 2 + aiFields.filter((f) => ai.attrs[f.id]).length : 0;
+  const aiFilled = ai ? 2 + (ai.description ? 1 : 0) + aiFields.filter((f) => ai.attrs[f.id]).length : 0;
 
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -122,6 +122,7 @@ function EntryForm({ scan, confirmedNew }: { scan: ScanResult | null; confirmedN
   const missFields = dbMissing(cat, attrs).length > 0;
   const missEst = !(Number(est) > 0);
   const missDesc = !desc.trim();
+  const aiDesc = !!ai?.description && desc === ai.description; // still the AI's own words
   const missPhoto = photos.length < 1;
   const invalid = missTitle || missFields || missEst || missDesc || missPhoto;
 
@@ -223,8 +224,8 @@ function EntryForm({ scan, confirmedNew }: { scan: ScanResult | null; confirmedN
         <div style={{ marginTop: 18, display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
           <SectionLabel>Description</SectionLabel>
           <span style={{ color: missDesc && tried ? "var(--stamp-red-ink)" : "var(--ink-ghost)", fontSize: 13, fontWeight: 700 }}>*</span>
-          <AiMark state={ai && missDesc && !tried ? "own" : null} />
-          <span style={{ marginLeft: ai && missDesc && !tried ? 8 : "auto", fontFamily: "var(--font-mono)", fontSize: 11, color: desc.length > DESC_MAX - 60 ? "var(--stamp-red-ink)" : "var(--ink-ghost)" }}>{desc.length}/{DESC_MAX}</span>
+          <AiMark state={aiDesc ? "ai" : ai && missDesc && !tried ? "own" : null} />
+          <span style={{ marginLeft: aiDesc || (ai && missDesc && !tried) ? 8 : "auto", fontFamily: "var(--font-mono)", fontSize: 11, color: desc.length > DESC_MAX - 60 ? "var(--stamp-red-ink)" : "var(--ink-ghost)" }}>{desc.length}/{DESC_MAX}</span>
         </div>
         <div style={{ fontSize: 12, color: "var(--ink-faint)", marginBottom: 9, lineHeight: 1.45 }}>
           What&rsquo;s in the box, articulation, accessories, release notes — anything a collector should know.

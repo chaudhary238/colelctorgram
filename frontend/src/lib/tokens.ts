@@ -54,7 +54,7 @@ export interface ScanResult extends TokenBalance {
   charged: boolean;
   photo_url: string;
   error: string | null;
-  result: { title: string; category: string; attrs: Record<string, string> } | null;
+  result: { title: string; category: string; attrs: Record<string, string>; description?: string } | null;
   match: { sku: string; title: string; brand: string; scale: string | null; thumbnail_url: string | null; owners_count: number } | null;
   free_fails_left: number;
 }

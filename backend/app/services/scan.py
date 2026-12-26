@@ -1,7 +1,8 @@
 """AI scan: one photo → {title, category, field values}, checked against our own lists.
 
 The model only proposes. Every value is matched to catalogue_fields.json here, so nothing
-unlisted reaches a filter field. Price and description are never filled (founder design).
+unlisted is saved as if it were ours: a real name we don't have goes in as "Other" plus the name,
+which the form marks "new · goes to review" (founder 2026-12-26). Price is never filled. The description is a draft the user can edit.
 """
 import asyncio
 import io
@@ -15,7 +16,7 @@ from PIL import Image, ImageOps
 from app.config import settings
 from app.services import llm
 from app.services.catalogue import CATALOGUE_CATEGORIES
-from app.services.catalogue_fields import OTHER, _exact, fields_for
+from app.services.catalogue_fields import OTHER, _exact, _n, fields_for, options
 from app.services.media import MEDIA_LOCAL_DIR, _r2_client
 
 MAX_BYTES = 15 * 1024 * 1024
@@ -24,7 +25,9 @@ PROMPT = "Identify this item."
 EDGE = 1568  # enough to read box text; keeps the image near 2,400 tokens
 CATS = ["figures", "diecast", "kits", "designer", "tcg"]
 FIELD_IDS = sorted({f["id"] for c in CATS for f in fields_for(c)})
-# Fields where a name that isn't on our list is still useful (goes in as Other + the name).
+
+# Where a name that isn't on our list is still useful. The rest (type, format, size …) are our own
+# fixed choices, so an unknown one is left empty.
 OPEN_FIELDS = {"brand", "franchise", "make", "series", "game"}
 
 
@@ -38,6 +41,7 @@ class Reading:
     title: str = ""
     category: str = ""
     attrs: dict | None = None
+    description: str = ""
     model: str | None = None
     input_tokens: int | None = None
     output_tokens: int | None = None
@@ -95,9 +99,12 @@ def _system() -> str:
         "Set identified=false when you cannot tell which specific product it is: blurred, no collectible, "
         "several unrelated items, or only a guess at the character.\n"
         "title: the official product name with its line or series, as the maker writes it.\n"
+        "description: one or two plain sentences, at most 300 characters, on what the item is: character or model, "
+        "line, look, and any accessories you can see. Only what the photo shows or the name makes certain. No price, "
+        "rarity, condition, praise or guesses, and no maker when maker_text is empty.\n"
         "category: one of " + ", ".join(CATS) + ", or none when not identified.\n"
-        "Fill only the fields listed for that category. Copy the option exactly when one fits. If none fits, "
-        "write the real name you can read. Leave a field as an empty string when the photo does not show it "
+        "Fill only the fields listed for that category. Copy the option exactly when one fits. If none fits, write the "
+        "real name, never the nearest option. Leave a field as an empty string when the photo does not show it "
         "and you are not certain: an empty field is better than a wrong one. Fields of other categories stay empty.\n"
         "maker_text: first copy, letter for letter, the words or logo in this photo that name the maker or its product "
         "line, such as MAFEX or POP MART. The character, film or car name is not the maker. Empty string when no maker "
@@ -113,11 +120,12 @@ def _schema() -> dict:
     text = {"type": "string"}
     return {
         "type": "object", "additionalProperties": False,
-        "required": ["maker_text", "identified", "title", "category", "fields"],
+        "required": ["maker_text", "identified", "title", "category", "fields", "description"],
         "properties": {
             "maker_text": text,  # first, so it is settled before a brand is chosen
             "identified": {"type": "boolean"},
             "title": text,
+            "description": text,
             "category": {"type": "string", "enum": [*CATS, "none"]},
             "fields": {"type": "object", "additionalProperties": False, "required": FIELD_IDS,
                        "properties": {f: text for f in FIELD_IDS}},
@@ -133,6 +141,15 @@ async def _ask(image: bytes) -> Reading:
     return interpret(a.data, model=a.model, input_tokens=a.input_tokens, output_tokens=a.output_tokens)
 
 
+def _listed(category: str, field_id: str, value: str) -> str | None:
+    """The option on our list this value means: the same name, or its short form when only one
+    option has it ("Mafex" → "Mafex (Medicom)")."""
+    if hit := _exact(category, field_id, value):
+        return hit
+    short = [o for o in options(category, field_id) if " (" in o and _n(o.split(" (")[0]) == _n(value)]
+    return short[0] if len(short) == 1 else None
+
+
 def _names(seen: str, brand: str) -> bool:
     """Does the text read in the photo name this brand? "MAFEX" does for "Mafex (Medicom)"."""
     text = "".join(re.findall(r"\w", seen.lower()))
@@ -146,19 +163,23 @@ _FAKE = re.compile(r"\s*(?:[(\[][^)\]]*\b(?:counterfeit|bootleg|fake|replica|kno
 
 
 def interpret(raw: dict, **usage) -> Reading:
-    """Model answer → our title, category and form values (`x__new` = typed name for Other)."""
+    """Model answer → our title, category, form values and draft description.
+    `x__new` = the name to use when `x` is Other."""
     title = _FAKE.sub("", str(raw.get("title") or "")).strip(" -")[:200]
     cat = raw.get("category") or ""
     if not raw.get("identified") or not title or cat not in CATALOGUE_CATEGORIES:
         return Reading(False, **usage)
     attrs: dict[str, str] = {}
+    dropped, no_scale = "", False
     fields = dict(raw["fields"]) if isinstance(raw.get("fields"), dict) else {}
     if "maker_text" in raw and not _names(str(raw["maker_text"]), str(fields.get("brand") or "")):
         # The maker isn't readable in the photo, so the brand is a guess (it changed from run to run on the same
         # photo). A wrong one is worse than an empty one, which the user fills in.
         maker = str(fields.pop("brand", "") or "").split(" (")[0].strip()
         fields.pop("scale", None)
+        no_scale = True
         if maker and maker.lower() != "other":
+            dropped = maker
             title = re.sub(rf"\W*(?<!\w){re.escape(maker)}(?!\w)\W*", " ", title, flags=re.I).strip() or title
     for f in fields_for(cat):
         v = str(fields.get(f["id"]) or "").strip()[:120]
@@ -166,13 +187,17 @@ def interpret(raw: dict, **usage) -> Reading:
             continue
         if cat == "tcg" and f["id"] == "set":
             attrs["set"] = v  # free text in the form too
-        elif listed := _exact(cat, f["id"], v):
-            if listed != OTHER:
-                attrs[f["id"]] = listed
-        elif f["id"] in OPEN_FIELDS:
+        elif (listed := _listed(cat, f["id"], v)) and listed != OTHER:
+            attrs[f["id"]] = listed
+        elif f["id"] in OPEN_FIELDS or (f["id"] == "scale" and re.fullmatch(r"1/\d{1,3}", v)):
             attrs[f["id"]] = OTHER
             attrs[f["id"] + "__new"] = v
-    return Reading(True, title, cat, attrs, **usage)
+    about = " ".join(str(raw.get("description") or "").split())[:300]
+    if no_scale:  # a guess too, so it must not survive in the text
+        title, about = (re.sub(r"\s*\b1\s?[/:]\s?\d{1,3}\b(?:[ -]scale)?", "", t, flags=re.I).strip() for t in (title, about))
+    if _FAKE.search(about) or (dropped and dropped.lower() in about.lower()):
+        about = ""  # calls it a fake, or names the brand we just threw out
+    return Reading(True, title, cat, attrs, about, **usage)
 
 
 def corrections(result: dict, title: str, category: str, fields: dict | None) -> dict:
