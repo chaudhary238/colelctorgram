@@ -17,13 +17,13 @@ import { GenderPicker } from "@/components/forms";
 import { Avatar, EmptyNote } from "@/components/ui";
 import { authLabelStyle, authInputStyle, BlockButton } from "@/app/auth/_ui";
 
-// v4 order (CATEGORIES in data.jsx): figures → diecast → kits → designer → tcg.
+// Founder order (2026-12-26): figures → diecast → tcg → kits → designer.
 const CATEGORIES = [
   { id: "figures", label: "Action Figures" },
   { id: "diecast", label: "Diecast" },
+  { id: "tcg", label: "TCG" },
   { id: "kits", label: "Model Kits & Lego" },
   { id: "designer", label: "Designer Toys & Blind Boxes" },
-  { id: "tcg", label: "TCG" },
 ];
 
 // Sub-interest chip rows removed per DV8_DESIGN_GAPS ("Step 1: v8 has NO

@@ -50,7 +50,7 @@ const TABS = [
 
 type Tab = (typeof TABS)[number]["id"];
 
-// v4 order (CATEGORIES in data.jsx): figures → diecast → kits → designer → tcg.
+// Founder order (2026-12-26): figures → diecast → tcg → kits → designer.
 // Shared list — see lib/catalog.ts; one wording per category app-wide (Change Spec §4.2).
 const CATEGORIES = ADD_CATEGORIES;
 

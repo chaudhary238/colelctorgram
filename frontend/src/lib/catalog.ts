@@ -29,13 +29,14 @@ export function formatMoney(amountMinor: number, currency: string = "INR"): stri
 // them from here, so a category can never be worded two ways in two places. `label` is the
 // full plural name ("Action Figures"); `chipLabel` is v8's singular chip wording
 // (design_v8 data.jsx CATEGORIES) used on selection chips in the add flows.
+// Order is the founder's (2026-12-26): TCG third.
 export const ADD_CATEGORIES = [
   // `short` (v9 data.jsx) — compact name for 3-up pill grids (Filter feed, post categories).
   { id: "figures", label: "Action Figures", chipLabel: "Action Figure", short: "Action Figures" },
   { id: "diecast", label: "Diecast", chipLabel: "Diecast", short: "Diecast" },
+  { id: "tcg", label: "TCG", chipLabel: "TCG", short: "TCG" },
   { id: "kits", label: "Model Kits & Lego", chipLabel: "Model Kits & Lego", short: "Model Kits" },
   { id: "designer", label: "Designer Toys & Blind Boxes", chipLabel: "Designer Toys & Blind Boxes", short: "Designer Toys" },
-  { id: "tcg", label: "TCG", chipLabel: "TCG", short: "TCG" },
 ] as const;
 
 // Per-category scale options (designer + tcg use no scale — null).

@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 
 interface SeedAccount { id: string; handle: string; name: string; role: string }
 
-const CATEGORIES = ["figures", "designer", "kits", "diecast", "tcg"];
+const CATEGORIES = ["figures", "diecast", "tcg", "kits", "designer"];
 const POST_TYPES = ["showcase", "discussion", "review"];
 
 export default function SeedContentPage() {
