@@ -1,16 +1,18 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Search, SlidersHorizontal, X, Plus, PlusCircle, Star, Check, Clock, Info } from "lucide-react";
 import { api } from "@/lib/api";
+import { usePullRefresh } from "@/lib/pullRefresh";
 import { useUser } from "@/lib/auth-context";
 import { ProductPhoto, Button, SealMark } from "@/components/ui";
 import { fireToast, fireXpToast } from "@/components/gamification";
 import { FilterSheet, AppliedFilterTags, SortDropdown, fsActiveCount, type FsField, type FsValues } from "@/components/FilterSheet";
 import { ADD_CATEGORIES } from "@/lib/catalog";
 import { compactCount, dbFilterFields } from "@/lib/catalogueFields";
+import { haptic } from "@/lib/haptics";
 
 /**
  * Database tab (`/db`) — design_v9 ExploreView.jsx (founder 2026-12-17).
@@ -156,6 +158,20 @@ function DatabasePageInner() {
     return () => { live = false; };
   }, [cat, query]);
 
+  // Pull down to refresh. Keeps the category and filters; a newer choice wins.
+  const queryRef = useRef(query);
+  useEffect(() => { queryRef.current = query; }, [query]);
+  usePullRefresh(async () => {
+    if (!cat) return;
+    const [d, f] = await Promise.all([
+      api.get<{ items: DbItem[]; total: number }>(`/catalogue/browse?${query(1)}`),
+      api.get<typeof facets>("/catalogue/facets"),
+    ]);
+    if (f) setFacets(f);
+    if (queryRef.current !== query) return;
+    setItems(d?.items ?? []); setTotal(d?.total ?? 0); setPage(1);
+  });
+
   // Search with no matches here → "N in <other category> →".
   const elsewhereKey = `${cat}|${debouncedQ.trim()}`;
   const noHits = items !== null && items.length === 0;
@@ -184,6 +200,7 @@ function DatabasePageInner() {
 
   async function toggleWishlist(it: DbItem) {
     if (OWNS(it.viewer_status)) { fireToast("Already in your collection"); return; }
+    haptic();
     const on = it.viewer_status === "wishlist";
     const flip = (to: string | null) => setItems((prev) => prev?.map((x) => (x.sku === it.sku ? { ...x, viewer_status: to } : x)) ?? prev);
     flip(on ? null : "wishlist");
@@ -200,6 +217,7 @@ function DatabasePageInner() {
   // (founder 2026-12-26, back to this from asking the price first).
   async function quickAdd(it: DbItem) {
     if (OWNS(it.viewer_status)) { router.push(`/db/${encodeURIComponent(it.sku)}`); return; }
+    haptic();
     const prev = it.viewer_status;
     const set = (to: string | null, d: number) => setItems((p) => p?.map((x) => (x.sku === it.sku ? { ...x, viewer_status: to, owners_count: Math.max(0, x.owners_count + d) } : x)) ?? p);
     set("owned", 1);

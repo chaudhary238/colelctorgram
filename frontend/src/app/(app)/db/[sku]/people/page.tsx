@@ -21,6 +21,7 @@ import { announceFollow } from "@/lib/followSync";
 import { DetailHeader } from "@/components/DetailHeader";
 import { Avatar, EmptyNote } from "@/components/ui";
 import { fireToast } from "@/components/gamification";
+import { haptic } from "@/lib/haptics";
 
 interface DbPerson {
   handle: string;
@@ -53,6 +54,7 @@ function DbPeopleInner() {
 
   async function toggleFollow(p: DbPerson) {
     if (busy) return;
+    haptic();
     setBusy(p.handle);
     // Optimistic — the button flips immediately; a failure flips it back.
     setPeople((ps) => ps?.map((x) => (x.handle === p.handle ? { ...x, is_following: !p.is_following } : x)) ?? null);

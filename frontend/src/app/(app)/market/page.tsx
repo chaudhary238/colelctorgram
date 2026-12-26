@@ -1,15 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Search, SlidersHorizontal, Heart, X, Plus, Shield, ShoppingBag, Eye, Tag, MessageSquare } from "lucide-react";
 import { api } from "@/lib/api";
+import { usePullRefresh } from "@/lib/pullRefresh";
 import { useUser } from "@/lib/auth-context";
 import { ApiListing, ApiPost, MarketCard, refTone } from "@/components/cards";
 import { Avatar, Button, Money, ProductPhoto } from "@/components/ui";
 import { conditionsFor } from "@/lib/catalog";
 import { FilterSheet, AppliedFilterTags, SortDropdown, fsActiveCount, CAT_FILTER_OPTS, type FsField, type FsValues, type FsRange } from "@/components/FilterSheet";
+import { haptic } from "@/lib/haptics";
+import { busyWhile } from "@/lib/navState";
 
 // QA 2026-08-04 §6 — the keep-for-later action is a LIKE that lives exactly as long
 // as the listing (the browse query is pinned to status == "available"). Saving-for-later
@@ -150,6 +153,7 @@ function WantedCard({ post }: { post: ApiPost }) {
   async function toggleLike(e: React.MouseEvent) {
     e.preventDefault();
     if (likeBusy) return;
+    haptic();
     const next = !liked;
     setLiked(next); // optimistic
     setLikeBusy(true);
@@ -167,9 +171,9 @@ function WantedCard({ post }: { post: ApiPost }) {
     if (dmBusy) return;
     setDmBusy(true);
     try {
-      const thread = await api.post<{ id: string }>("/threads", {
+      const thread = await busyWhile(api.post<{ id: string }>("/threads", {
         other_user_id: post.user_id,
-      });
+      }));
       const skuQs = post.ref_sku ? `&sku=${encodeURIComponent(post.ref_sku)}` : "";
       router.push(`/chat/${thread.id}?draft=1&intent=iso&title=${encodeURIComponent(title)}${skuQs}`);
     } catch {
@@ -348,6 +352,23 @@ export default function MarketPage() {
     return () => { cancelled = true; };
   }, []);
 
+  // Pull down to refresh: both boards and the tab count. Keeps the filters; if one is
+  // changed meanwhile, that newer load wins.
+  const paramsRef = useRef("");
+  useEffect(() => { paramsRef.current = buildParams(1); }, [buildParams]);
+  const version = usePullRefresh(async () => {
+    const qs = buildParams(1);
+    const [sale, count, iso] = await Promise.all([
+      api.get<{ items: ApiListing[]; total: number; has_more: boolean }>(`/listings?${qs}`),
+      api.get<{ total: number }>("/listings?limit=1"),
+      api.get<{ items: ApiPost[] }>("/feed?type=iso&sort=latest&limit=50"),
+    ]);
+    setSaleTabCount(count?.total ?? 0);
+    setAllIso(iso?.items ?? []);
+    if (paramsRef.current !== qs) return;
+    setList(sale?.items ?? []); setTotal(sale?.total ?? 0); setHasMore(sale?.has_more ?? false); setPage(1);
+  });
+
   const isoActiveCount = fsActiveCount(ISO_FIELDS, isf, ISO_DEF);
   const isoReset = () => { setIsf(ISO_DEF); setIsoSort("new"); setIsoQuery(""); };
 
@@ -465,7 +486,7 @@ export default function MarketPage() {
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 px-3.5 pb-8">
+            <div key={version} className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 px-3.5 pb-8">
               {isoList.map((p) => <WantedCard key={p.id} post={p} />)}
             </div>
           )}
@@ -503,7 +524,7 @@ export default function MarketPage() {
           </div>
           {/* v8:420 — gap 14, 14px sides, 32px bottom: byte-matches the Wanted
               board's grid so the two boards agree (sm:grid-cols-3 kept — web). */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 px-3.5 pb-8">
+          <div key={version} className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 px-3.5 pb-8">
             {shown.map((l) => <MarketCard key={l.id} listing={l} />)}
             {shown.length === 0 && (
               <div style={{ gridColumn: "1 / -1", display: "flex", flexDirection: "column", alignItems: "center", padding: "44px 0", color: "var(--ink-faint)", textAlign: "center" }}>

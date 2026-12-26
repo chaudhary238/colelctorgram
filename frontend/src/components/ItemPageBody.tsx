@@ -26,6 +26,7 @@ import { MentionInput, renderCommentBody } from "@/components/cards";
 import { conditionLabel, formatMoney } from "@/lib/catalog";
 import { timeAgo } from "@/lib/utils";
 import { useUser } from "@/lib/auth-context";
+import { haptic } from "@/lib/haptics";
 
 /* Canonical condition ids → display labels (QA 2026-07-18 set; same map as
    cards.tsx / listing/[id]). The item stores the id; the UI shows the label. */
@@ -672,6 +673,7 @@ export function CatalogueComments({ sku }: { sku: string }) {
 
   // v8 :356-359 — heart toggle (optimistic; server returns the fresh aggregate).
   async function like(c: CatComment) {
+    haptic();
     const wasLiked = c.is_liked ?? false;
     setComments((cs) => cs.map((x) => x.id === c.id
       ? { ...x, is_liked: !wasLiked, likes_count: Math.max(0, (x.likes_count ?? 0) + (wasLiked ? -1 : 1)) }

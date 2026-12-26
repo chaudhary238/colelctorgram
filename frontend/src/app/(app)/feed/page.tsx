@@ -29,7 +29,7 @@ import { HomeTabs } from "@/components/HomeTabs";
 import { api } from "@/lib/api";
 import { useUser, AuthUser } from "@/lib/auth-context";
 import { ApiPost, ApiListing, ApiEvent, ApiCommunity } from "@/components/cards";
-import { FeedGrid, type FeedItem } from "@/components/FeedTile";
+import { FeedGrid, measureTiles, restoreTileHeights, type FeedItem } from "@/components/FeedTile";
 import { SuggestionCard, PeopleRow, readDismissed, writeDismissed, loadSuggested, type RecKind, type SuggestedUser } from "@/components/FeedSuggestions";
 import { cn } from "@/lib/utils";
 import { ADD_CATEGORIES } from "@/lib/catalog";
@@ -39,6 +39,7 @@ import {
 import { currentFeedVisit, rememberSeen, startFeedVisit, type FeedVisit } from "@/lib/feedFreshness";
 import { onFollowChange } from "@/lib/followSync";
 import { markPrimaryReady, useSecondaryReady } from "@/lib/loadOrder";
+import { usePullRefresh } from "@/lib/pullRefresh";
 
 type StreamItem = FeedItem;
 
@@ -224,6 +225,7 @@ export default function FeedPage() {
     if (s) {
       restoredKeyRef.current = `${s.tab}|0`;
       scrollTopRef.current = s.scrollTop;
+      restoreTileHeights(s.tiles);
       // Snapshots from before v9 may carry the retired "explore" tab.
       setTab(TABS.some((t) => t.id === s.tab) ? s.tab : "foryou");
       setPosts(s.posts);
@@ -235,7 +237,31 @@ export default function FeedPage() {
   }, []);
   /* eslint-enable react-hooks/set-state-in-effect */
 
-  // Track scroll on the <main> scroll container; write a snapshot on leave, and
+  // The restored list is in the DOM now: put the scroll back before it is painted, so the
+  // back slide shows the right spot. The effect below re-applies it if something moves it.
+  useLayoutEffect(() => {
+    const main = document.querySelector("main");
+    if (restoreChecked && main && scrollTopRef.current > 0) main.scrollTop = scrollTopRef.current;
+  }, [restoreChecked]);
+
+  // Leaving: save the snapshot. A layout cleanup, because it runs while the tiles are still
+  // in the page and before the next screen resets the shared scroller to the top. A plain
+  // effect cleanup is too late: with the slide between screens it runs after both.
+  useLayoutEffect(() => () => {
+    const s = stateRef.current;
+    if (!s.posts.length) return;
+    writeFeedSnapshot({
+      tab: s.tab,
+      posts: s.posts.slice(0, MAX_SNAPSHOT_POSTS),
+      page: Math.min(s.page, Math.ceil(MAX_SNAPSHOT_POSTS / PAGE_SIZE)),
+      hasMore: s.hasMore,
+      scrollTop: scrollTopRef.current,
+      tiles: measureTiles(),
+      ts: Date.now(),
+    });
+  }, []);
+
+  // Track scroll on the <main> scroll container, and
   // restore the saved scroll position on a snapshot rehydrate (issue #6).
   useEffect(() => {
     const main = document.querySelector("main");
@@ -270,15 +296,6 @@ export default function FeedPage() {
     return () => {
       if (raf) cancelAnimationFrame(raf);
       ac.abort();
-      const s = stateRef.current;
-      writeFeedSnapshot({
-        tab: s.tab,
-        posts: s.posts.slice(0, MAX_SNAPSHOT_POSTS),
-        page: Math.min(s.page, Math.ceil(MAX_SNAPSHOT_POSTS / PAGE_SIZE)),
-        hasMore: s.hasMore,
-        scrollTop: scrollTopRef.current,
-        ts: Date.now(),
-      });
     };
   }, []);
 
@@ -330,6 +347,23 @@ export default function FeedPage() {
     return () => { cancelled = true; };
   }, [restoreChecked, tab, prefsVersion]);
 
+  // Pull down to refresh: page 1 again, as a new visit, with the old posts kept on screen
+  // until the new ones are here.
+  const refreshCount = useRef(0);
+  const version = usePullRefresh(async () => {
+    const visit = tab === "foryou" ? startFeedVisit() : null;
+    refreshCount.current++;
+    const d = await api.get<{ items: ApiPost[] }>(buildFeedQuery(tab, 1, null, visit));
+    if (stateRef.current.tab !== tab) return; // switched tab meanwhile; that load wins
+    refreshCount.current++;                   // drops a next page still on its way
+    const items = d?.items ?? [];
+    if (visit) rememberSeen(items.map((p) => p.id));
+    setPosts(items);
+    setPage(1);
+    setHasMore(items.length >= PAGE_SIZE);
+    api.get<{ items: ApiListing[] }>("/listings?limit=4").then((l) => setListings(l?.items ?? [])).catch(() => {});
+  });
+
   // Keep the latest loadMore logic in a ref so the IntersectionObserver effect
   // (set up once) always calls the current closure without re-subscribing.
   const loadMoreRef = useRef<() => void>(() => {});
@@ -337,8 +371,10 @@ export default function FeedPage() {
     if (loading || loadingMore || !hasMore) return;
     setLoadingMore(true);
     const next = page + 1;
+    const at = refreshCount.current;
     try {
       const d = await api.get<{ items: ApiPost[] }>(buildFeedQuery(tab, next, null, tab === "foryou" ? currentFeedVisit() : null));
+      if (at !== refreshCount.current) return; // refreshed meanwhile
       const items = d?.items ?? [];
       // A pinned post can recur at its normal rank on a later page.
       setPosts((prev) => {
@@ -479,7 +515,7 @@ export default function FeedPage() {
           ) : (
             segments.map((sg, si) => "rec" in sg
               ? <SuggestionCard key={`r-${sg.rec}`} kind={sg.rec} users={suggested} event={upcoming} community={suggestCom} onHide={() => hideRec(sg.rec)} />
-              : <FeedGrid key={`g-${si}`} items={sg.items} />)
+              : <FeedGrid key={`g-${version}-${si}`} items={sg.items} />)
           )}
         </div>
 

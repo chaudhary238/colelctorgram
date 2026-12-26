@@ -15,6 +15,7 @@ import { useUser } from "@/lib/auth-context";
 import { Stars, ProductPhoto } from "@/components/ui";
 import { patchFeedSnapshotPost } from "@/lib/feedSnapshot";
 import { ShareCardFigure, isShareCard } from "@/components/ShareCards";
+import { haptic } from "@/lib/haptics";
 
 interface Comment {
   id: string;
@@ -67,6 +68,7 @@ export default function PostDetailPage() {
 
   async function toggleLike() {
     if (likeBusy) return;
+    haptic();
     const next = !liked;
     setLiked(next);
     setLikes((n) => n + (next ? 1 : -1));
@@ -86,6 +88,7 @@ export default function PostDetailPage() {
 
   async function toggleSave() {
     if (saveBusy) return;
+    haptic();
     const next = !saved;
     setSaved(next);
     setSaveBusy(true);

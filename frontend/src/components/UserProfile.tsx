@@ -14,6 +14,7 @@ import { ShelfView, shelfItems } from "@/components/ShelfView";
 import { CollectionShareSheet, ItemShareSheet, type CollShareItem } from "@/components/ShareSheets";
 import { ADD_CATEGORIES } from "@/lib/catalog";
 import { api } from "@/lib/api";
+import { usePullRefresh } from "@/lib/pullRefresh";
 import { announceFollow } from "@/lib/followSync";
 import { placeLabel } from "@/lib/utils";
 import { AuthUser, useUser } from "@/lib/auth-context";
@@ -26,6 +27,8 @@ import { ProfileMoreMenu } from "@/components/ProfileMoreMenu";
 import { TokenCard } from "@/components/ScanTokens";
 import { AccountDrawer } from "@/components/AccountDrawer";
 import { RewardCard, BadgeShelf, TopSeasonBadge, AvatarFrame, fireToast } from "@/components/gamification";
+import { haptic } from "@/lib/haptics";
+import { busyWhile } from "@/lib/navState";
 
 /* ── Types ──────────────────────────────────────────────────────── */
 
@@ -308,8 +311,22 @@ export function UserProfile({ handle, isOwn }: UserProfileProps) {
     loadTab("collection").then(() => loadTab("posts"));
   }, [loading, loadTab]);
 
+  // Pull down to refresh (My Space only, see PullToRefresh). The open tab and filters stay.
+  usePullRefresh(async () => {
+    const [me, col, own] = await Promise.all([
+      api.get<ProfileUser>(`/users/${handle}`),
+      api.getAll<{ items: CollectionItem[]; portfolio?: Portfolio }>(`/users/${handle}/collection`, 60),
+      api.getAll<{ items: RawPost[] }>(`/users/${handle}/posts`, 50),
+    ]);
+    setProfile(me);
+    setCollection(col.items);
+    setPortfolio(col.portfolio ?? null);
+    setPosts(own.items);
+  });
+
   async function toggleFollow() {
     if (!profile) return;
+    haptic();
     setFollowLoading(true);
     try {
       if (isFollowing) {
@@ -336,7 +353,7 @@ export function UserProfile({ handle, isOwn }: UserProfileProps) {
   async function startMessage() {
     if (!profile) return;
     try {
-      const t = await api.post<{ id: string }>("/threads", { other_user_id: profile.id });
+      const t = await busyWhile(api.post<{ id: string }>("/threads", { other_user_id: profile.id }));
       router.push(`/chat/${t.id}`);
     } catch {
       /* ignore */
@@ -1107,6 +1124,7 @@ function ItemTile({ item, isOwn, hideMoney, pinned, onLongPress }: { item: Colle
     e.stopPropagation();
     if (busy) return;
     setBusy(true);
+    haptic();
     const next = !wishlisted;
     setWishlisted(next); // optimistic
     try {

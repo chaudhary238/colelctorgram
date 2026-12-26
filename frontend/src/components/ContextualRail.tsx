@@ -19,6 +19,7 @@ import { ApiCommunity, ApiEvent, ApiListing } from "@/components/cards";
 import {
   RewardCard, EarnRow, type LbRow, type Standing, type EarnAction,
 } from "@/components/gamification";
+import { haptic } from "@/lib/haptics";
 
 /* Focused flows where a rail would compete with the task at hand. */
 const HIDDEN_PREFIXES = ["/compose", "/add", "/chat"];
@@ -302,6 +303,7 @@ function SuggestedRow({ u, divider }: { u: SuggestedUser; divider?: boolean }) {
 
   async function toggleFollow() {
     if (busy) return;
+    haptic();
     const next = !following;
     setFollowing(next); // optimistic
     setBusy(true);

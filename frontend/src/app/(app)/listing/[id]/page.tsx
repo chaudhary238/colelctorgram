@@ -16,6 +16,8 @@ import { ApiCommunity, ApiListing, ApiListingQuestion } from "@/components/cards
 import { Avatar, ClampText, Disclosure, Money, ProductPhoto, SectionLabel, TrustSignals } from "@/components/ui";
 import { fireToast } from "@/components/gamification";
 import { invalidateFeedSnapshot } from "@/lib/feedSnapshot";
+import { haptic } from "@/lib/haptics";
+import { busyWhile } from "@/lib/navState";
 
 // Detail-only extras (GET /listings/{id} — backend listings.py DV8 §5#25/26/30/31).
 // The browse payload doesn't carry them, so they extend ApiListing here rather
@@ -114,6 +116,7 @@ export default function ListingDetailPage() {
 
   async function toggleLike() {
     if (likeBusy) return;
+    haptic();
     const next = !liked;
     setLiked(next);
     setLikeBusy(true);
@@ -137,10 +140,10 @@ export default function ListingDetailPage() {
     if (!listing || dmBusy) return;
     setDmBusy(true);
     try {
-      const thread = await api.post<{ id: string }>("/threads", {
+      const thread = await busyWhile(api.post<{ id: string }>("/threads", {
         other_user_id: listing.seller_id,
         listing_id: listing.id,
-      });
+      }));
       router.push(`/chat/${thread.id}?draft=1&intent=buy&title=${encodeURIComponent(listing.title)}`);
     } catch {
       router.push("/inbox");   // fall back to inbox if thread creation fails

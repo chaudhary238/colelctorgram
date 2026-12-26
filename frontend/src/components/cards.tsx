@@ -22,6 +22,8 @@ import {
 import { FeedBadge, fireToast, goldFrameRing, hasGoldFrame, type FeedBadgeT } from "@/components/gamification";
 import { formatTime12FromDate } from "@/components/CityField";
 import { EditPostSheet, type PostEdits } from "@/components/EditPostSheet";
+import { haptic } from "@/lib/haptics";
+import { busyWhile } from "@/lib/navState";
 
 /* ── API response shapes ────────────────────────────────────────── */
 
@@ -485,6 +487,7 @@ export function AuthorLine({ post, showFollow, authorRole, reserveRight = 0 }: {
 
   async function toggleFollow() {
     if (busy || !post.handle) return;
+    haptic();
     const next = !following;
     setFollowing(next);          // optimistic
     setBusy(true);
@@ -810,6 +813,7 @@ export function CommentThread({ postId, onCountChange }: { postId: string; onCou
   }
 
   async function like(c: ApiComment) {
+    haptic();
     const next = !c.is_liked;
     setComments((cs) => cs.map((x) => x.id === c.id
       ? { ...x, is_liked: next, likes_count: (x.likes_count ?? 0) + (next ? 1 : -1) }
@@ -975,6 +979,7 @@ export function PollBlock({
     e.preventDefault();
     e.stopPropagation();
     if (voted || busy) return;                     // locked after the first vote
+    haptic();
     setVote(i);
     setCounts((c) => c.map((v, j) => (j === i ? v + 1 : v)));  // optimistic
     setBusy(true);
@@ -1204,6 +1209,7 @@ function PostCardView({ post, showFollow = false, authorRole = null, canModerate
 
   async function toggleLike() {
     if (likeBusy) return;
+    haptic();
     const next = !liked;
     setLiked(next);
     setLikes((n) => n + (next ? 1 : -1));   // optimistic
@@ -1215,6 +1221,7 @@ function PostCardView({ post, showFollow = false, authorRole = null, canModerate
 
   async function toggleSave() {
     if (saveBusy) return;
+    haptic();
     const next = !saved;
     setSaved(next);                          // optimistic
     setSaveBusy(true);
@@ -1484,10 +1491,12 @@ export function ISOCard({ post, authorRole = null, detail = false }: { post: Api
   }
 
   async function toggleLike() {
+    haptic();
     const next = !liked; setLiked(next); setLikes((n) => n + (next ? 1 : -1));
     try { await api.post(`/posts/${post.id}/like`); } catch { setLiked(!next); setLikes((n) => n + (next ? -1 : 1)); }
   }
   async function toggleSave() {
+    haptic();
     const next = !saved; setSaved(next);
     try {
       await api.post(`/posts/${post.id}/save`);
@@ -1503,9 +1512,9 @@ export function ISOCard({ post, authorRole = null, detail = false }: { post: Api
     setDmBusy(true);
     const item = post.iso_item ?? post.title ?? "it";
     try {
-      const thread = await api.post<{ id: string }>("/threads", {
+      const thread = await busyWhile(api.post<{ id: string }>("/threads", {
         other_user_id: post.user_id,
-      });
+      }));
       const skuQs = post.ref_sku ? `&sku=${encodeURIComponent(post.ref_sku)}` : "";
       router.push(`/chat/${thread.id}?draft=1&intent=iso&title=${encodeURIComponent(item)}${skuQs}`);
     } catch {
@@ -1673,11 +1682,13 @@ export function SharedListingCard({ post, showFollow = false }: { post: ApiPost;
   const cur = symOf(l.currency ?? "INR");
 
   async function toggleLike() {
+    haptic();
     const next = !liked; setLiked(next); setLikes((n) => n + (next ? 1 : -1));
     try { await api.post(`/posts/${post.id}/like`); }
     catch { setLiked(!next); setLikes((n) => n + (next ? -1 : 1)); }
   }
   async function toggleSave() {
+    haptic();
     const next = !saved; setSaved(next);
     try {
       await api.post(`/posts/${post.id}/save`);
@@ -1764,6 +1775,7 @@ export function MarketCard({ listing }: { listing: ApiListing }) {
   async function toggleLike(e: React.MouseEvent) {
     e.preventDefault();
     if (likeBusy) return;
+    haptic();
     const next = !liked;
     setLiked(next);                              // optimistic
     setLikeBusy(true);
@@ -1775,6 +1787,7 @@ export function MarketCard({ listing }: { listing: ApiListing }) {
   async function toggleWishlist(e: React.MouseEvent) {
     e.preventDefault();
     if (wishBusy) return;
+    haptic();
     const next = !wishlisted;
     setWishlisted(next);                         // optimistic
     setWishBusy(true);
@@ -1792,10 +1805,10 @@ export function MarketCard({ listing }: { listing: ApiListing }) {
     if (dmBusy) return;
     setDmBusy(true);
     try {
-      const thread = await api.post<{ id: string }>("/threads", {
+      const thread = await busyWhile(api.post<{ id: string }>("/threads", {
         other_user_id: listing.seller_id,
         listing_id: listing.id,
-      });
+      }));
       router.push(`/chat/${thread.id}`);
     } catch {
       router.push("/inbox");

@@ -16,7 +16,7 @@
  *  - Cover ratios use v9's per-id hash (photos are cropped to fit, like the prototype).
  */
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Heart } from "lucide-react";
 import { api } from "@/lib/api";
@@ -24,6 +24,7 @@ import { Avatar, Money, ProductPhoto, SealMark } from "@/components/ui";
 import { conditionLabel } from "@/lib/catalog";
 import { refTone, type ApiListing, type ApiPost } from "@/components/cards";
 import { FeedShareCover, isShareCard } from "@/components/ShareCards";
+import { haptic } from "@/lib/haptics";
 
 export type FeedItem =
   | { t: "post"; key: string; data: ApiPost }
@@ -76,7 +77,7 @@ function Frame({ href, cover, title, author, meta }: {
 }) {
   const router = useRouter();
   return (
-    <div role="link" tabIndex={0} aria-label={title ?? undefined}
+    <div role="link" tabIndex={0} aria-label={title ?? undefined} className="ch-feed-tile"
       onClick={() => router.push(href)}
       onKeyDown={(e) => { if (e.key === "Enter") router.push(href); }}
       style={{ background: "var(--card-surface)", borderRadius: 12, overflow: "hidden", boxShadow: "var(--card-shadow)", marginBottom: 8, cursor: "pointer" }}>
@@ -105,6 +106,7 @@ function TileLike({ post }: { post: ApiPost }) {
   const toggle = async (e: React.MouseEvent) => {
     e.preventDefault(); e.stopPropagation();
     if (busy) return;
+    haptic();
     const next = !liked;
     setLiked(next); setCount((n) => n + (next ? 1 : -1)); setBusy(true);
     try { await api.post(`/posts/${post.id}/like`); }
@@ -128,6 +130,7 @@ function TilePoll({ post }: { post: ApiPost }) {
   const cast = async (e: React.MouseEvent, i: number) => {
     e.preventDefault(); e.stopPropagation();
     if (vote != null) return;
+    haptic();
     setVote(i); setCounts((c) => c.map((v, j) => (j === i ? v + 1 : v)));
     try { await api.post(`/posts/${post.id}/poll-vote`, { option_index: i }); }
     catch { setVote(null); setCounts((c) => c.map((v, j) => (j === i ? v - 1 : v))); }
@@ -154,8 +157,8 @@ function TilePoll({ post }: { post: ApiPost }) {
   );
 }
 
-export function FeedTile({ x }: { x: FeedItem }) {
-
+/** Memoised: loading another page must not re-render every tile already on the feed. */
+export const FeedTile = memo(function FeedTile({ x }: { x: FeedItem }) {
   if (x.t === "listing") {
     const l = x.data;
     const cond = conditionLabel(l.condition, l.category)?.split(" · ")[0] ?? "";
@@ -238,9 +241,33 @@ export function FeedTile({ x }: { x: FeedItem }) {
         )}
       </Cover>} />
   );
+}, (a, b) => a.x.key === b.x.key && a.x.data === b.x.data);
+
+/**
+ * Real tile heights from the last time the feed was open. Off-screen tiles aren't laid out
+ * (content-visibility), so after coming back from a post the browser would guess the height
+ * of every tile above you and restore the scroll to the wrong place. The feed saves these
+ * in its snapshot and puts them back before the tiles render. Heights only hold for the
+ * column width they were measured at.
+ */
+let savedHeights: Record<string, number> = {};
+const columnWidth = () => document.querySelector("main")?.clientWidth ?? 0;
+
+export interface TileHeights { width: number; byKey: Record<string, number> }
+
+export function measureTiles(): TileHeights {
+  const byKey: Record<string, number> = {};
+  document.querySelectorAll<HTMLElement>("[data-tile]").forEach((el) => {
+    byKey[el.dataset.tile!] = (el.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0;
+  });
+  return { width: columnWidth(), byKey };
+}
+export function restoreTileHeights(h: TileHeights | undefined): void {
+  savedHeights = h && h.width === columnWidth() ? h.byKey : {};
 }
 
-/** Rough height (px at a ~180px column) — only used to balance the two columns. */
+/** Rough height (px at a ~180px column) — balances the two columns, and stands in for a
+ *  tile that hasn't been drawn yet. */
 function estimate(x: FeedItem): number {
   if (x.t === "listing") return 260;
   const p = x.data;
@@ -264,7 +291,13 @@ export function FeedGrid({ items }: { items: FeedItem[] }) {
     if (hl <= hr) { L.push(x); hl += h; } else { R.push(x); hr += h; }
   }
   const col = (arr: FeedItem[]) => (
-    <div style={{ flex: 1, minWidth: 0 }}>{arr.map((x) => <FeedTile key={x.key} x={x} />)}</div>
+    <div style={{ flex: 1, minWidth: 0 }}>
+      {arr.map((x) => (
+        <div key={x.key} data-tile={x.key} style={{ "--tile-h": `${savedHeights[x.key] || Math.round(estimate(x))}px` } as React.CSSProperties}>
+          <FeedTile x={x} />
+        </div>
+      ))}
+    </div>
   );
   return <div style={{ display: "flex", gap: 8, padding: "0 8px" }}>{col(L)}{col(R)}</div>;
 }

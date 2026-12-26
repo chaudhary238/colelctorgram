@@ -5,6 +5,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Search, PlusCircle, Users, Compass, X, SlidersHorizontal } from "lucide-react";
 import { api } from "@/lib/api";
+import { usePullRefresh } from "@/lib/pullRefresh";
 import { ApiCommunity } from "@/components/cards";
 import { EmptyNote, Button, Segmented } from "@/components/ui";
 import { FilterSheet, AppliedFilterTags, fsActiveCount, CAT_FILTER_OPTS, type FsField, type FsValues } from "@/components/FilterSheet";
@@ -92,6 +93,10 @@ function CommunityPageInner() {
       .catch(console.error)
       .finally(() => setLoading(false));
   }, []);
+
+  const version = usePullRefresh(async () => {
+    setCommunities((await api.get<ApiCommunity[]>("/communities?limit=50")) ?? []);
+  });
 
   // Everything on the "My communities" tab: created OR joined. A community you created
   // but somehow aren't a member of would still be yours, hence the `||`.
@@ -211,7 +216,7 @@ function CommunityPageInner() {
           <div style={{ fontSize: 11.5, color: "var(--ink-faint)", fontFamily: "var(--font-mono)", marginBottom: 12 }}>
             {results.length} result{results.length !== 1 ? "s" : ""} for &ldquo;{q}&rdquo;
           </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <div key={version} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {/* Joined communities surfacing in search still carry their pin control
                 (the card only renders it for members). */}
             {results.map((c) => <CommunityCard key={c.id} community={c} pinned={pins.includes(c.id)} onTogglePin={() => togglePin(c.id)} />)}
@@ -222,7 +227,7 @@ function CommunityPageInner() {
         /* v8 :86-91 — a plain card list; no section headers, no helper prose.
            Pin-first ordering (v8 pinFn) is already baked into `mine`. */
         <div style={{ padding: "18px 16px 32px" }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <div key={version} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {mine.map((c) => (
               <CommunityCard key={c.id} community={c} pinned={pins.includes(c.id)} onTogglePin={() => togglePin(c.id)} />
             ))}
@@ -238,7 +243,7 @@ function CommunityPageInner() {
         </div>
       ) : (
         <div style={{ padding: "18px 16px 32px" }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <div key={version} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {discover.map((c) => <CommunityCard key={c.id} community={c} pinned={pins.includes(c.id)} onTogglePin={() => togglePin(c.id)} />)}
             {/* v8 (CommunityView.jsx:97) exact copy for both Discover empties. */}
             {discover.length === 0 && (

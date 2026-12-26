@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useUser } from "@/lib/auth-context";
 import { Avatar, Button } from "@/components/ui";
 import { fireToast } from "@/components/gamification";
+import { haptic } from "@/lib/haptics";
 
 
 interface FollowUser {
@@ -62,6 +63,7 @@ export function FollowRowButton({
 
   async function toggle() {
     if (busy || followMap === null) return; // wait for the seed — no blind flips
+    haptic();
     const next = !following;
     setFollowMap((m) => ({ ...(m ?? {}), [handle]: next })); // optimistic
     setBusy(true);

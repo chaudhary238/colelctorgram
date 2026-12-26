@@ -16,6 +16,7 @@ import { api } from "@/lib/api";
 import { announceFollow, onFollowChange } from "@/lib/followSync";
 import { Avatar } from "@/components/ui";
 import { EventCard, CommunityCard, type ApiCommunity, type ApiEvent } from "@/components/cards";
+import { haptic } from "@/lib/haptics";
 
 export interface SuggestedUser {
   id: string;
@@ -76,6 +77,7 @@ function PersonCell({ u }: { u: SuggestedUser }) {
   useEffect(() => onFollowChange((c) => { if (c.handle === u.handle) setFollowing(c.following); }), [u.handle]);
   const toggle = async () => {
     if (busy) return;
+    haptic();
     const next = !following;
     setFollowing(next); setBusy(true);
     try {

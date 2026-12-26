@@ -13,6 +13,7 @@ import { ReportCatalogueSheet } from "@/components/ReportCatalogueSheet";
 import { ContributeCard, ContributeSheet } from "@/components/DbContribute";
 import { Tag } from "@/components/ui";
 import { ItemPageBody, type RatingAggregate } from "@/components/ItemPageBody";
+import { haptic } from "@/lib/haptics";
 
 // Scorred DB entry page — the shared library record for one SKU (NOT a user's item).
 //
@@ -82,6 +83,7 @@ export default function DbEntryPage() {
   // (Pre-order tracking still starts from Create → Add item, same as v8's search flow.)
   async function quickAddOwned() {
     if (!entry || adding) return;
+    haptic();
     setAdding(true);
     const converting = !!entry.viewer_item;
     try {
@@ -105,6 +107,7 @@ export default function DbEntryPage() {
   }
   async function toggleWishlist() {
     if (!entry || wishBusy) return;
+    haptic();
     setWishBusy(true);
     try {
       await api.post(`/catalogue/${encodeURIComponent(entry.sku)}/wishlist`);

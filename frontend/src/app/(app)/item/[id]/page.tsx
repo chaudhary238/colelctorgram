@@ -22,6 +22,8 @@ import {
   ItemPageBody, OwnershipCard, type RatingAggregate,
 } from "@/components/ItemPageBody";
 import { buildPoEta, formatMoney, type PoPrecision } from "@/lib/catalog";
+import { haptic } from "@/lib/haptics";
+import { busyWhile } from "@/lib/navState";
 
 // DV8-05/06/07 — the collection-item page renders the SAME body as /db/[sku]
 // (ItemPageBody); only the ownership card variant + footer CTA differ. SKU is no
@@ -362,6 +364,7 @@ export default function ItemDetailPage() {
 
   async function toggleWishlist() {
     if (!item || wishBusy) return;
+    haptic();
     const next = !wishlisted;
     setWishlisted(next); // optimistic
     setWishBusy(true);
@@ -433,7 +436,7 @@ export default function ItemDetailPage() {
   // ownership card turns a 403 detail into its quiet inline note.
   async function askOwner() {
     if (!item) return;
-    const thread = await api.post<{ id: string }>("/threads", { other_user_id: item.user_id });
+    const thread = await busyWhile(api.post<{ id: string }>("/threads", { other_user_id: item.user_id }));
     const askTitle = item.title ?? item.custom_title ?? item.sku ?? "Item";
     const qs = item.sku
       ? `?draft=1&sku=${encodeURIComponent(item.sku)}&title=${encodeURIComponent(askTitle)}`

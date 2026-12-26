@@ -3,6 +3,8 @@ import { ContextualRail } from "@/components/ContextualRail";
 import { MobileAppBar } from "@/components/MobileAppBar";
 import { BottomNav } from "@/components/BottomNav";
 import { InstallPrompt } from "@/components/InstallPrompt";
+import { PullToRefresh } from "@/components/PullToRefresh";
+import { ScreenTransition } from "@/components/ScreenTransition";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -10,7 +12,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       {/* Desktop nav (≥lg). Below lg it's hidden and the mobile AppBar +
           BottomNav take over (R-01). DELIBERATE WEB DEVIATION: the 245px
           Sidebar stays desktop-only; v6's AppBar is mobile-only chrome. */}
-      <div className="hidden lg:block">
+      <div className="hidden lg:block" data-main-nav>
         <Sidebar />
       </div>
 
@@ -18,7 +20,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           page keeps its own left-aligned 680px column; the contextual rail rides
           alongside on all routes (ContextualRail decides its own widgets per
           route, ≥1280px). */}
-      <main className="flex-1 min-w-0 h-screen overflow-y-auto">
+      <ScreenTransition>
+      <main className="flex-1 min-w-0 h-screen overflow-y-auto bg-[var(--paper)]">
+        <PullToRefresh />
         <MobileAppBar />
         <InstallPrompt />
         <div className="flex justify-start gap-8 pb-[calc(64px+env(safe-area-inset-bottom))] lg:pb-0">
@@ -31,6 +35,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
         <BottomNav />
       </main>
+      </ScreenTransition>
     </div>
   );
 }

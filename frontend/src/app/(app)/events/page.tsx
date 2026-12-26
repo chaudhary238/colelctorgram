@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Calendar, SlidersHorizontal, Plus, MapPin, Search, X } from "lucide-react";
 import { api } from "@/lib/api";
+import { usePullRefresh } from "@/lib/pullRefresh";
 import { ApiEvent, EventCard } from "@/components/cards";
 import { Segmented, SectionLabel, EmptyNote, Tag, ProductPhoto, Badge } from "@/components/ui";
 import { FilterSheet, AppliedFilterTags, fsActiveCount, CAT_FILTER_OPTS, type FsField, type FsValues } from "@/components/FilterSheet";
@@ -69,6 +70,15 @@ export default function EventsPage() {
       .catch(console.error)
       .finally(() => setLoading(false));
   }, []);
+
+  const version = usePullRefresh(async () => {
+    const [all, own] = await Promise.all([
+      api.get<ApiEvent[]>("/events?limit=50&upcoming=false"),
+      mine === null ? null : api.get<ApiEvent[]>("/events?scope=mine&limit=50"),
+    ]);
+    setEvents(all ?? []);
+    if (own) setMine(own);
+  });
 
   // "My Events" (hosting) — the caller's own events in any status. Loaded from the tab
   // handler on first open (not an effect, to avoid synchronous setState-in-effect).
@@ -209,7 +219,7 @@ export default function EventsPage() {
           <div style={{ padding: "20px 20px 0" }}>
             {/* v8 — the "All upcoming" icon-label renders only when there's more than one result */}
             {filteredUpcoming.length > 1 && <IconLabel icon={Calendar} style={{ marginBottom: 10 }}>All upcoming</IconLabel>}
-            <div style={{ display: "flex", flexDirection: "column", gap: 11, marginTop: 10 }}>
+            <div key={version} style={{ display: "flex", flexDirection: "column", gap: 11, marginTop: 10 }}>
               {filteredUpcoming.slice(1).map((ev) => <EventCard key={ev.id} event={ev} />)}
               {filteredUpcoming.length === 0 && (
                 <EmptyNote>{q ? `No events match "${q}".` : "No upcoming events for now."}</EmptyNote>
@@ -223,7 +233,7 @@ export default function EventsPage() {
         </>
       ) : tab === "going" ? (
         <div style={{ padding: "16px 20px 28px" }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 11 }}>
+          <div key={version} style={{ display: "flex", flexDirection: "column", gap: 11 }}>
             {filteredGoing.map((ev) => <EventCard key={ev.id} event={ev} />)}
             {filteredGoing.length === 0 && (
               <EmptyNote>{q ? "No events match your search." : "You haven’t RSVP’d to any events yet."}</EmptyNote>
@@ -232,7 +242,7 @@ export default function EventsPage() {
         </div>
       ) : tab === "past" ? (
         <div style={{ padding: "16px 20px 28px" }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 11 }}>
+          <div key={version} style={{ display: "flex", flexDirection: "column", gap: 11 }}>
             {filteredPast.map((ev) => <EventCard key={ev.id} event={ev} />)}
             {/* v8 EventsView:128 — the past tab's search-empty copy is its own string. */}
             {filteredPast.length === 0 && (

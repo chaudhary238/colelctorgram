@@ -258,3 +258,49 @@ button { cursor: pointer; }
 }
 @keyframes ch-scan { from { top: 4%; } to { top: 96%; } }
 @media (prefers-reduced-motion: reduce) { .ch-scan-line { animation: none; top: 50%; } }
+
+/* ── App feel (2026-12-26) ───────────────────────────────────────── */
+
+/* Feed tiles off screen are skipped by the browser. --tile-h is the size it assumes until
+   a tile has been drawn once (FeedTile.tsx). */
+.ch-feed-tile { content-visibility: auto; contain-intrinsic-height: auto var(--tile-h, 240px); }
+
+.ch-spinner {
+  display: block; width: 20px; height: 20px; border-radius: 999px;
+  border: 2.5px solid var(--bone-deep); border-top-color: var(--stamp-red);
+}
+@keyframes ch-spin { to { transform: rotate(360deg); } }
+
+/* Loader while the next screen opens (lib/navState.ts). Waits 150ms, so quick screens
+   don't flash it; the tapped card dims at once. */
+.ch-nav-loader, .ch-ptr-spinner {
+  display: flex; align-items: center; justify-content: center; width: 40px; height: 40px;
+  border-radius: 999px; background: var(--paper); box-shadow: var(--shadow-3); pointer-events: none;
+}
+.ch-nav-loader { position: fixed; z-index: 90; left: 50%; top: 50%; margin: -20px 0 0 -20px; visibility: hidden; opacity: 0; }
+html[data-busy] .ch-nav-loader { visibility: visible; animation: ch-appear 120ms ease-out 150ms forwards; }
+html[data-busy] .ch-nav-loader .ch-spinner { animation: ch-spin 700ms linear infinite; }
+@keyframes ch-appear { to { opacity: 1; } }
+[data-tapped] { opacity: 0.6; transition: opacity 120ms; }
+
+/* Pull to refresh: rests hidden behind the app bar (z-20) and comes down from under it. */
+.ch-ptr-spinner { position: fixed; z-index: 15; left: 50%; top: calc(8px + env(safe-area-inset-top)); transform: translate(-50%, 0); opacity: 0; }
+.ch-ptr-spinner .ch-spinner { transform: rotate(var(--turn, 0deg)); }
+.ch-ptr-spinner[data-on] .ch-spinner { animation: ch-spin 700ms linear infinite; }
+html.ch-ptr, html.ch-ptr main { overscroll-behavior-y: none; }
+
+/* Slides between screens (components/ScreenTransition.tsx). Push: the new screen comes in
+   from the right over the old one. Back: the reverse. */
+::view-transition-old(.screen-push), ::view-transition-new(.screen-push),
+::view-transition-old(.screen-pop), ::view-transition-new(.screen-pop) {
+  animation-duration: 280ms; animation-timing-function: var(--ease-out); animation-fill-mode: both;
+  mix-blend-mode: normal;
+}
+::view-transition-old(.screen-push) { animation-name: ch-to-behind; }
+::view-transition-new(.screen-push) { animation-name: ch-from-right; }
+::view-transition-old(.screen-pop)  { animation-name: ch-to-right; z-index: 1; }
+::view-transition-new(.screen-pop)  { animation-name: ch-from-behind; }
+@keyframes ch-from-right  { from { transform: translateX(100%); } }
+@keyframes ch-to-right    { to   { transform: translateX(100%); } }
+@keyframes ch-from-behind { from { transform: translateX(-25%); filter: brightness(0.92); } }
+@keyframes ch-to-behind   { to   { transform: translateX(-25%); filter: brightness(0.92); } }

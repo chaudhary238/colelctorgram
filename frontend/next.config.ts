@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Slides between screens on phones (components/ScreenTransition.tsx).
+  experimental: { viewTransition: true },
   async redirects() {
     // Add-item flow moved off the market namespace (query strings carry over).
     return [{ source: "/market/new", destination: "/add/catalogue", permanent: false }];

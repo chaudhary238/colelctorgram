@@ -26,6 +26,8 @@ export interface FeedSnapshot<TPost = unknown, TTab extends string = string> {
   page: number;
   hasMore: boolean;
   scrollTop: number;
+  /** Measured tile heights, so the restored list is exactly as tall as it was. */
+  tiles?: { width: number; byKey: Record<string, number> };
   ts: number;
 }
 

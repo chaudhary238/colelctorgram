@@ -28,8 +28,10 @@ const TAB_ROOTS = ["/feed", "/community", "/market", "/db", "/events", "/profile
 const BOTTOMNAV_HIDE_PREFIX = ["/item/", "/listing/", "/db/", "/compose", "/add", "/chat/", "/onboarding", "/collection/finish", "/search", "/share/", "/tokens"];
 const isEventDetail = (p: string) => /^\/events\/(?!new$)[^/]+/.test(p); // has the RSVP CTA bar
 
+export const isTabRoot = (pathname: string): boolean => TAB_ROOTS.includes(pathname);
+
 export function hideAppBar(pathname: string): boolean {
-  return !TAB_ROOTS.includes(pathname);
+  return !isTabRoot(pathname);
 }
 
 export function hideBottomNav(pathname: string): boolean {

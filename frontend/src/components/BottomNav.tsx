@@ -33,6 +33,7 @@ export function BottomNav() {
   if (hideBottomNav(pathname)) return null;
   return (
     <nav
+      data-main-nav
       className="lg:hidden fixed bottom-0 left-0 right-0 z-20 bg-[var(--paper)]"
       style={{
         boxShadow: "0 -1px 0 var(--slate-200), 0 -8px 32px rgba(0,0,0,0.07)",
