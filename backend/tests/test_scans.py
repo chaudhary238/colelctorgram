@@ -357,7 +357,8 @@ def test_corrections_and_cost():
 
 async def test_accuracy_script_judges(tmp_path, monkeypatch):
     from app.services import llm
-    from scripts import scan_accuracy as acc
+    # The script stays on the machine that has it: backend/scripts is not in git.
+    acc = pytest.importorskip("scripts.scan_accuracy")
 
     Image.new("RGB", (30, 30)).save(tmp_path / "a.jpg")
     (tmp_path / "bad.jpg").write_bytes(b"not a photo")
@@ -389,13 +390,14 @@ async def test_over_the_ai_limit_nothing_is_charged_and_the_card_steps_back(clie
 
 
 def test_a_brand_nobody_can_read_is_left_empty():
-    raw = {"identified": True, "title": "S.H.Figuarts Captain America (Infinity War)", "category": "figures",
+    raw = {"printed_text": "MARVEL AVENGERS", "identified": True, "title": "S.H.Figuarts Captain America (Infinity War)", "category": "figures",
            "fields": {"brand": "S.H.Figuarts (Bandai)", "scale": "1/12", "franchise": "Marvel"}}
     r = scanner.interpret({**raw, "maker_text": ""})
     assert (r.title, r.attrs) == ("Captain America (Infinity War)", {"franchise": "Marvel"})
     assert "brand" not in scanner.interpret({**raw, "maker_text": "MARVEL"}).attrs  # the film, not the maker
+    assert "brand" not in scanner.interpret({**raw, "maker_text": "S.H.Figuarts", "printed_text": "MARVEL"}).attrs  # claimed, not transcribed
     assert scanner._names("POPMART", "Pop Mart") and scanner._names("Hasbro", "Marvel Legends (Hasbro)")
-    r = scanner.interpret({**raw, "maker_text": "S.H. FIGUARTS"})
+    r = scanner.interpret({**raw, "maker_text": "S.H. FIGUARTS, BANDAI", "printed_text": "BANDAI S.H. FIGUARTS MARVEL"})
     assert r.title == raw["title"] and r.attrs["scale"] == "1/12"
 
 
@@ -406,14 +408,28 @@ def test_a_title_never_calls_an_item_fake():
 
 def test_listed_names_first_then_other_and_a_safe_description():
     def read(**kw):
-        return scanner.interpret({"identified": True, "title": "Optimus Prime", "category": "figures", "maker_text": "MAFEX", "fields": {}, **kw})
+        return scanner.interpret({"identified": True, "title": "Optimus Prime", "category": "figures", "maker_text": "MAFEX", "fields": {},
+                                  "printed_text": kw.get("maker_text", "MAFEX"), **kw})
     assert read(fields={"brand": "MAFEX"}).attrs == {"brand": "Mafex (Medicom)"}
     assert read(fields={"brand": "Yolopark", "type": "Robot", "franchise": "transformers"}, maker_text="yolopark").attrs == {
         "brand": "Other", "brand__new": "Yolopark", "franchise": "Transformers"}  # "Robot" isn't one of our types
-    assert read(fields={"scale": "1/15"}, maker_text="MAFEX").attrs == {}  # no brand read: no scale
+    assert read(fields={"scale": "1/15"}, maker_text="").attrs == {}  # no maker, not printed: a guess
     assert read(fields={"brand": "Mafex", "scale": "1/15"}).attrs == {"brand": "Mafex (Medicom)", "scale": "Other", "scale__new": "1/15"}
     assert read(description=" A red  robot. ").description == "A red robot."
     assert read(description="A bootleg robot.").description == ""
     assert read(fields={"brand": "Hot Toys"}, maker_text="", description="A Hot Toys robot.").description == ""
     r = read(title="Ferrari F40 1/64 Scale Taisan", fields={"scale": "1/64"}, maker_text="", description="A detailed 1/64 scale diecast car.")
     assert (r.title, r.description, r.attrs) == ("Ferrari F40 Taisan", "A detailed diecast car.", {})
+
+
+def test_a_printed_scale_stays_without_a_maker_and_a_read_maker_fills_the_brand():
+    car = {"identified": True, "title": "Koenigsegg One:1", "category": "diecast", "fields": {"scale": "1/64", "make": "Koenigsegg"}}
+    r = scanner.interpret({**car, "maker_text": "", "printed_text": "ONE:1 KOENIGSEGG MODEL SCALE:1/64"})
+    assert (r.title, r.attrs) == ("Koenigsegg One:1", {"scale": "1/64", "make": "Koenigsegg"})
+    assert "scale" not in scanner.interpret({**car, "maker_text": "", "printed_text": "ONE:1 KOENIGSEGG"}).attrs
+    r = scanner.interpret({**car, "maker_text": "MINI GT", "printed_text": "MINI GT 1:64"})
+    assert r.attrs["brand"] == "Mini GT"
+    r = scanner.interpret({**car, "maker_text": "車魔王", "printed_text": "車魔王 DEMON KING", "fields": {"brand": "Demon King"}})
+    assert (r.attrs["brand"], r.attrs["brand__new"]) == ("Other", "Demon King")
+    assert scanner._without("Captain America (Infinity War MAFEX)", "Mafex") == "Captain America (Infinity War)"
+    assert scanner._without("MAFEX No. 285 Wolverine (Mafex)", "Mafex") == "No. 285 Wolverine"
