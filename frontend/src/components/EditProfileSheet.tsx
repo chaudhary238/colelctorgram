@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { X, Check, Shield, Info, Camera, ChevronLeft } from "lucide-react";
 import { api } from "@/lib/api";
-import { AVATAR_EDGE, uploadImage } from "@/lib/image";
+import { AVATAR_EDGE, uploadImage, PHOTO_ACCEPT, isPhoto } from "@/lib/image";
 import { AuthUser } from "@/lib/auth-context";
 import { Avatar, Button, toneVar } from "@/components/ui";
 import { CityField } from "@/components/CityField";
@@ -67,7 +67,7 @@ export function EditProfileSheet({ user, onClose, onSaved, initialStage }: EditP
   async function onAvatarFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
     e.target.value = ""; // allow re-picking the same file
-    if (!f || !f.type.startsWith("image/") || avatarBusy) return;
+    if (!f || !isPhoto(f) || avatarBusy) return;
     setAvatarBusy(true);
     setAvatarError("");
     try {
@@ -249,7 +249,7 @@ export function EditProfileSheet({ user, onClose, onSaved, initialStage }: EditP
               <Avatar name={name || "You"} photo={avatarUrl || undefined} color={avatarTone ? toneVar(avatarTone) : undefined} size={132} />
             </div>
 
-            <input ref={avatarFileRef} type="file" accept="image/*" onChange={onAvatarFile} style={{ display: "none" }} />
+            <input ref={avatarFileRef} type="file" accept={PHOTO_ACCEPT} onChange={onAvatarFile} style={{ display: "none" }} />
 
             <div style={{ display: "flex", gap: 10 }}>
               <Button

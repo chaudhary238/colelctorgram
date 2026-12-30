@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Camera, Check, Clock, Image as ImageIcon, Pencil, X, Shield } from "lucide-react";
 import { api } from "@/lib/api";
-import { AVATAR_EDGE, PHOTO_EDGE, uploadImage } from "@/lib/image";
+import { AVATAR_EDGE, PHOTO_EDGE, uploadImage, PHOTO_ACCEPT, isPhoto } from "@/lib/image";
 import { DetailHeader } from "@/components/DetailHeader";
 import { PostImages, type ApiCommunity } from "@/components/cards";
 import { Avatar, Button, Segmented, SectionLabel, EmptyNote, PostTypeTag } from "@/components/ui";
@@ -838,7 +838,7 @@ function EditCommunitySheet({
   const pickImg = async (e: React.ChangeEvent<HTMLInputElement>, field: "banner_url" | "avatar_url") => {
     const file = e.target.files?.[0];
     e.target.value = ""; // allow re-picking the same file
-    if (!file || !file.type.startsWith("image/") || uploading) return;
+    if (!file || !isPhoto(file) || uploading) return;
     setUploading(field);
     try {
       const url = await uploadImage(file, "uploads", field === "avatar_url" ? AVATAR_EDGE : PHOTO_EDGE);
@@ -861,7 +861,7 @@ function EditCommunitySheet({
           bottom-left corner (hence the 30px bottom margin). */}
       <div style={{ position: "relative", margin: "10px 0 30px" }}>
         <div style={{ position: "relative", height: 92, borderRadius: 13, overflow: "hidden", background: banner ? `center/cover url(${banner})` : "var(--bone)", border: "1px solid var(--border-strong)" }}>
-          <input ref={bannerRef} type="file" accept="image/*" hidden onChange={(e) => pickImg(e, "banner_url")} />
+          <input ref={bannerRef} type="file" accept={PHOTO_ACCEPT} hidden onChange={(e) => pickImg(e, "banner_url")} />
           <button
             type="button"
             onClick={() => bannerRef.current?.click()}
@@ -872,7 +872,7 @@ function EditCommunitySheet({
             {uploading === "banner_url" ? "Uploading…" : banner ? "Change banner" : "Add a banner image"}
           </button>
         </div>
-        <input ref={photoRef} type="file" accept="image/*" hidden onChange={(e) => pickImg(e, "avatar_url")} />
+        <input ref={photoRef} type="file" accept={PHOTO_ACCEPT} hidden onChange={(e) => pickImg(e, "avatar_url")} />
         <button
           type="button"
           onClick={() => photoRef.current?.click()}

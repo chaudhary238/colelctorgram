@@ -10,11 +10,36 @@ export const PHOTO_EDGE = 2560;
 export const AVATAR_EDGE = 512; // shown at ≤96px; 512 keeps retina crisp
 const JPEG_QUALITY = 0.9; // canvas draws in sRGB, so P3 phone colours are converted, not misread
 
+/** For every photo <input>: "image/*" alone hides HEIC files on Windows and some Android phones. */
+export const PHOTO_ACCEPT = "image/*,.heic,.heif";
+
+const isHeic = (file: File) => /^image\/hei[cf]/i.test(file.type) || /\.hei[cf]$/i.test(file.name);
+/** Browsers that don't know HEIC give it no type at all, so its name counts too. */
+export const isPhoto = (file: File) => file.type.startsWith("image/") || isHeic(file);
+
+/** iPhone photos (HEIC) open natively in Safari only. Elsewhere a 3 MB decoder is fetched, and
+ *  only when someone actually picks one. */
+async function decode(file: File): Promise<ImageBitmap> {
+  try {
+    return await createImageBitmap(file);
+  } catch (e) {
+    if (!isHeic(file)) throw e;
+    const { heicTo } = await import("heic-to/next");
+    return heicTo({ blob: file, type: "bitmap" });
+  }
+}
+
+/** The same photo in a form every browser can show, for a preview before upload. */
+export async function viewable(file: File): Promise<File> {
+  if (!isHeic(file)) return file;
+  return new File([await compressImage(file)], file.name.replace(/\.[^.]*$/, "") + ".jpg", { type: "image/jpeg" });
+}
+
 export async function compressImage(file: File, maxEdge = PHOTO_EDGE): Promise<Blob> {
   // Only recompress raster photos; leave GIF/SVG untouched (animation/vector).
   if (file.type === "image/gif" || file.type === "image/svg+xml") return file;
   try {
-    const bitmap = await createImageBitmap(file);
+    const bitmap = await decode(file);
     const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
     const w = Math.round(bitmap.width * scale);
     const h = Math.round(bitmap.height * scale);
@@ -30,7 +55,9 @@ export async function compressImage(file: File, maxEdge = PHOTO_EDGE): Promise<B
     // EXIF, so the phone's GPS location never reaches public storage (founder 2026-11-11).
     return blob ?? file;
   } catch {
-    return file; // e.g. HEIC on a browser that can't decode it — upload as-is
+    // Uploaded as it is, a HEIC would show for almost nobody and carry the phone's GPS location.
+    if (isHeic(file)) throw new Error("We couldn't open that HEIC photo. Save it as a JPEG and try again.");
+    return file;
   }
 }
 

@@ -9,7 +9,7 @@
 import { useRef, useState } from "react";
 import { Camera, X } from "lucide-react";
 import { api } from "@/lib/api";
-import { uploadImage } from "@/lib/image";
+import { uploadImage, PHOTO_ACCEPT, isPhoto } from "@/lib/image";
 import { cdnImg } from "@/lib/cdn";
 import { fireToast } from "@/components/gamification";
 import { SheetShell } from "@/components/ShareSheets";
@@ -66,7 +66,7 @@ export function EditPostSheet({ post, onClose, onSaved }: {
     null;
 
   async function addPhoto(file: File) {
-    if (!file.type.startsWith("image/") || images.length >= MAX_PHOTOS) return;
+    if (!isPhoto(file) || images.length >= MAX_PHOTOS) return;
     setUploading(true); setError(null);
     try {
       const url = await uploadImage(file, "posts");
@@ -157,7 +157,7 @@ export function EditPostSheet({ post, onClose, onSaved }: {
               </button>
             )}
           </div>
-          <input ref={fileRef} type="file" accept="image/*" hidden
+          <input ref={fileRef} type="file" accept={PHOTO_ACCEPT} hidden
             onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) addPhoto(f); }} />
         </>
       )}

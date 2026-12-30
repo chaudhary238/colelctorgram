@@ -17,7 +17,7 @@ import { TokenPill } from "@/components/ScanTokens";
 import { api } from "@/lib/api";
 import { track } from "@/lib/analytics";
 import { useUser } from "@/lib/auth-context";
-import { uploadImage } from "@/lib/image";
+import { PHOTO_ACCEPT, isPhoto, uploadImage, viewable } from "@/lib/image";
 import { useMediaQuery } from "@/lib/loadOrder";
 import { setTokens, tokenCount, useTokens, type ScanResult } from "@/lib/tokens";
 
@@ -55,6 +55,7 @@ function Scanner() {
   const [error, setError] = useState("");
   const [tips, setTips] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [opening, setOpening] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const gone = useRef(false);
@@ -93,9 +94,20 @@ function Scanner() {
 
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.preview); }, [photo]);
 
-  const take = useCallback((file: File | undefined | null) => {
-    if (!file) return;
-    if (!file.type.startsWith("image/")) { setError("Please choose a photo."); setStage("error"); return; }
+  const take = useCallback(async (picked: File | undefined | null) => {
+    if (!picked) return;
+    if (!isPhoto(picked)) { setError("Please choose a photo."); setStage("error"); return; }
+    let file: File;
+    setOpening(true); // a HEIC takes a few seconds to open outside Safari
+    try {
+      file = await viewable(picked);
+    } catch (e) {
+      if (!gone.current) { setError(e instanceof Error ? e.message : "We couldn't open that photo."); setStage("error"); }
+      return;
+    } finally {
+      setOpening(false);
+    }
+    if (gone.current) return;
     setPhoto({ file, preview: URL.createObjectURL(file), id: newId() });
     setStage("check");
   }, []);
@@ -200,6 +212,11 @@ function Scanner() {
           <span key={y + x} aria-hidden style={{ position: "absolute", [y]: 26, [x]: 26, width: 36, height: 36, [`border${y === "top" ? "Top" : "Bottom"}`]: `3px solid ${white}`, [`border${x === "left" ? "Left" : "Right"}`]: `3px solid ${white}`, [`border${y === "top" ? "Top" : "Bottom"}${x === "left" ? "Left" : "Right"}Radius`]: 12 }} />
         ))}
         {stage === "scanning" && <span aria-hidden className="ch-scan-line" />}
+        {opening && (
+          <div role="status" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: light ? "var(--paper)" : "var(--ink)", fontSize: 14.5, fontWeight: 600 }}>
+            Opening your photo…
+          </div>
+        )}
       </div>
 
       {/* Controls */}
@@ -241,7 +258,7 @@ function Scanner() {
           </div>
         )}
       </div>
-      <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => { take(e.target.files?.[0]); e.target.value = ""; }} />
+      <input ref={picker} type="file" accept={PHOTO_ACCEPT} hidden onChange={(e) => { take(e.target.files?.[0]); e.target.value = ""; }} />
 
       {/* Result sheets */}
       {stage === "match" && scan?.match && (

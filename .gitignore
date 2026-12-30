@@ -38,3 +38,15 @@ beta_users*
 
 # Seed / one-off data scripts — carry demo data + run with env-provided creds.
 backend/seed_dv8_scenarios.py
+
+# Photos for testing AI scan, and any HEIC original: local only, may show people or shops.
+/sample_images/
+/Scorred_ai_test/
+/scorred_images/
+/*_ai_test/
+*.heic
+*.HEIC
+*.heif
+
+# Local design previews that landed in the public folder; Vercel would serve them to everyone.
+frontend/public/brand/_dev_*.html

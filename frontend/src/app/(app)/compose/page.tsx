@@ -20,7 +20,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { X, ArrowLeft, Check, Camera, PlusCircle, Star, ChevronDown, ChevronRight, Tag, Pencil } from "lucide-react";
 import { api } from "@/lib/api";
-import { uploadImage } from "@/lib/image";
+import { uploadImage, PHOTO_ACCEPT, isPhoto } from "@/lib/image";
 import { track } from "@/lib/analytics";
 import { ApiCommunity } from "@/components/cards";
 import { useUser } from "@/lib/auth-context";
@@ -290,7 +290,7 @@ function ComposePage() {
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   async function handlePhotoFile(file: File) {
-    if (!file.type.startsWith("image/") || images.length >= 6) return;
+    if (!isPhoto(file) || images.length >= 6) return;
     setUploading(true);
     setUploadError(null);
     try {
@@ -688,7 +688,7 @@ function ComposePage() {
         {/* images — compact 60px strip, rendered only once photos exist (v8);
             adding goes through the toolbar Photo button. */}
         {type !== "poll" && (
-          <input ref={photoInputRef} type="file" accept="image/*" multiple style={{ display: "none" }} onChange={(e) => { Array.from(e.target.files ?? []).forEach(handlePhotoFile); e.target.value = ""; }} />
+          <input ref={photoInputRef} type="file" accept={PHOTO_ACCEPT} multiple style={{ display: "none" }} onChange={(e) => { Array.from(e.target.files ?? []).forEach(handlePhotoFile); e.target.value = ""; }} />
         )}
         {type !== "poll" && images.length > 0 && (
           <div style={{ display: "flex", gap: 7, overflowX: "auto", marginTop: 8, paddingBottom: 2 }}>

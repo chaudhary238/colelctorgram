@@ -21,7 +21,7 @@ import {
   type ItemCardData, type CollectionCardData, type ShelfCardData, type CardStyleId, type CardFmtId, type ShareCardData,
 } from "@/components/ShareCards";
 import { HEADLINE_MAX, cleanHeadline, headlineOr, shareCardImage, postShareCard, type ShareTarget } from "@/lib/shareCard";
-import { uploadImage } from "@/lib/image";
+import { PHOTO_ACCEPT, isPhoto, uploadImage, viewable } from "@/lib/image";
 import { cdnImg } from "@/lib/cdn";
 
 /* ── shell ─────────────────────────────────────────────────────────────── */
@@ -187,12 +187,20 @@ export function ItemShareSheet({ item, handle, justAdded, onClose }: { item: Ite
 
   const card: ItemCardData = { kind: "item", style: styleId, fmt: fmtId, photo: { src: photo.src, tone: item.tone }, headline: head, title: item.title, meta: item.meta, handle, item_id: item.id };
 
-  const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    setUploads((u) => [{ url: URL.createObjectURL(f), file: f }, ...u]);
-    setPhotoKey("u0");
+  const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = e.target.files?.[0];
     e.target.value = "";
+    if (!picked || !isPhoto(picked)) return;
+    setUploading(true);
+    try {
+      const f = await viewable(picked);
+      setUploads((u) => [{ url: URL.createObjectURL(f), file: f }, ...u]);
+      setPhotoKey("u0");
+    } catch (err) {
+      fireToast(err instanceof Error ? err.message : "Couldn't open that photo");
+    } finally {
+      setUploading(false);
+    }
   };
 
   const postFeed = async () => {
@@ -223,7 +231,7 @@ export function ItemShareSheet({ item, handle, justAdded, onClose }: { item: Ite
         <button type="button" onClick={() => fileRef.current?.click()} style={{ flexShrink: 0, width: 62, height: 62, borderRadius: 11, border: "1.5px dashed var(--border-strong)", background: "var(--paper-soft)", cursor: "pointer", color: "var(--ink-mute)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 3, fontFamily: "var(--font-body)", fontSize: 10, fontWeight: 600 }}>
           <Camera size={18} />Upload
         </button>
-        <input ref={fileRef} type="file" accept="image/*" onChange={onFile} style={{ display: "none" }} />
+        <input ref={fileRef} type="file" accept={PHOTO_ACCEPT} onChange={onFile} style={{ display: "none" }} />
         {choices.map((p) => (
           <button key={p.key} type="button" onClick={() => setPhotoKey(p.key)} title={p.label} aria-label={p.label} aria-pressed={photoKey === p.key}
             style={{ flexShrink: 0, width: 62, height: 62, padding: 0, borderRadius: 11, overflow: "hidden", cursor: "pointer", border: "none", position: "relative",

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Ban, Check, ChevronRight, Flag, Link2, Plus, Send, Shield, Camera, MoreHorizontal } from "lucide-react";
 import { api } from "@/lib/api";
-import { uploadImage } from "@/lib/image";
+import { uploadImage, PHOTO_ACCEPT, isPhoto } from "@/lib/image";
 import { useRealtime } from "@/lib/realtime";
 import { timeAgo } from "@/lib/utils";
 import { conditionLabel } from "@/lib/catalog";
@@ -199,7 +199,7 @@ function ChatThread() {
   // DV8 — Photo attach: same R2 presigned-PUT path the composer's uploader uses,
   // then the public URL goes out as an image message (messages carry image_url).
   const sendPhoto = async (file: File) => {
-    if (!file.type.startsWith("image/") || photoBusy) return;
+    if (!isPhoto(file) || photoBusy) return;
     setPhotoBusy(true);
     try {
       const imageUrl = await uploadImage(file, "uploads");
@@ -240,7 +240,7 @@ function ChatThread() {
       <input
         ref={photoRef}
         type="file"
-        accept="image/*"
+        accept={PHOTO_ACCEPT}
         hidden
         onChange={(e) => { const f = e.target.files?.[0]; if (f) sendPhoto(f); }}
       />

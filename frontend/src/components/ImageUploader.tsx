@@ -3,7 +3,7 @@
 import { cdnImg } from "@/lib/cdn";
 import { useCallback, useRef, useState } from "react";
 import { Camera, Upload, X, ImageIcon } from "lucide-react";
-import { AVATAR_EDGE, uploadImage } from "@/lib/image";
+import { AVATAR_EDGE, uploadImage, PHOTO_ACCEPT, isPhoto } from "@/lib/image";
 
 interface ImageUploaderProps {
   onUpload: (url: string) => void;
@@ -27,7 +27,7 @@ interface ImageUploaderProps {
 }
 
 
-export function ImageUploader({ onUpload, label = "Upload image", accept = "image/*", previewUrl, multiple = false, maxFiles, height, compact = false, tile = false, bad = false }: ImageUploaderProps) {
+export function ImageUploader({ onUpload, label = "Upload image", accept = PHOTO_ACCEPT, previewUrl, multiple = false, maxFiles, height, compact = false, tile = false, bad = false }: ImageUploaderProps) {
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [preview, setPreview] = useState<string | null>(previewUrl ?? null);
@@ -37,7 +37,7 @@ export function ImageUploader({ onUpload, label = "Upload image", accept = "imag
   // Upload one file. `silent` (multiple mode) skips the internal preview — the parent grid
   // shows the thumbnails — and leaves the `uploading` flag to the batch caller.
   const uploadOne = useCallback(async (file: File, silent: boolean) => {
-    if (!file.type.startsWith("image/")) { setError("Please select an image file."); return; }
+    if (!isPhoto(file)) { setError("Please select an image file."); return; }
     try {
       const url = await uploadImage(file, "uploads");
       if (!silent) setPreview(url);
@@ -178,7 +178,7 @@ export function AvatarUploader({ onUpload, previewUrl }: { onUpload: (url: strin
   const inputRef = useRef<HTMLInputElement>(null);
 
   const upload = useCallback(async (file: File) => {
-    if (!file.type.startsWith("image/")) return;
+    if (!isPhoto(file)) return;
     setUploading(true);
     try {
       const url = await uploadImage(file, "avatars", AVATAR_EDGE);
@@ -227,7 +227,7 @@ export function AvatarUploader({ onUpload, previewUrl }: { onUpload: (url: strin
           <div style={{ width: 18, height: 18, borderRadius: "50%", border: "2px solid var(--paper)", borderTopColor: "transparent", animation: "spin 0.7s linear infinite" }} />
         </div>
       )}
-      <input ref={inputRef} type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }} />
+      <input ref={inputRef} type="file" accept={PHOTO_ACCEPT} style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }} />
     </div>
   );
 }
