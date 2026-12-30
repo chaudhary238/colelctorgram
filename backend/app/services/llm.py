@@ -21,6 +21,7 @@ from app.config import settings
 log = logging.getLogger(__name__)
 
 TIMEOUT = 20.0  # seconds per attempt. Answers take 3-8s; one that hangs works on the next try
+SEARCH_TIMEOUT = 30.0  # looking things up takes longer (7s typical, 18s seen)
 TOTAL = 45.0  # seconds for the whole cascade, waiting and retries included: then the user is told
 MAX_OUTPUT = 6000  # thinking included
 
@@ -33,6 +34,7 @@ PRICES = {
     "claude-haiku-5-5": (0.10, 0.50),
     "gemini-3.1-flash-lite": (0.25, 1.50),
     "gemini-3.5-flash-lite": (0.30, 2.50),
+    "gemini-helium": (1.50, 7.50),
     "gemini-3.8-flash": (1.50, 7.50),  # from 2027-01-01; half that until then
 }
 INR_PER_USD = 90
@@ -100,8 +102,12 @@ def usable(models: list[str]) -> list[str]:
     return [m for m in models if _key(provider_of(m))]
 
 
-async def ask(models: list[str], *, system: str, prompt: str, schema: dict, image: bytes | None = None) -> Answer:
-    end = time.monotonic() + TOTAL
+async def ask(models: list[str], *, system: str, prompt: str, schema: dict, image: bytes | None = None,
+              search: bool = False, total: float | None = None) -> Answer:
+    """`search` lets Gemini look things up on Google (billed per search); other providers ignore it.
+    `total`: seconds for the whole cascade, TOTAL unless given."""
+    total = total or TOTAL
+    end = time.monotonic() + total
     if 0 < (pause := resting_for(models)) <= SHORT_WAIT:
         await asyncio.sleep(pause)
     # At most 3, best first (SCAN_MODEL, then SCAN_BACKUP_MODELS).
@@ -109,14 +115,15 @@ async def ask(models: list[str], *, system: str, prompt: str, schema: dict, imag
     for i, model in enumerate(ready):
         left = end - time.monotonic()
         if left < 3:  # not enough for an answer
-            log.warning("AI gave up after %.0fs without trying %s", TOTAL, model)
+            log.warning("AI gave up after %.0fs without trying %s", total, model)
             break
         provider = provider_of(model)
+        extra = {"search": True} if search and provider == "gemini" else {}
         # Retry only the last one; before that the next model is the better second try.
         retries = 1 if i == len(ready) - 1 else 0
         try:
             async with asyncio.timeout(left):
-                text, *used = await _CALL[provider](_key(provider), model, system, prompt, schema, image, retries)
+                text, *used = await _CALL[provider](_key(provider), model, system, prompt, schema, image, retries, **extra)
             data = json.loads(text)
             if not isinstance(data, dict):
                 raise ValueError("answer is not an object")
@@ -171,14 +178,14 @@ async def _openai(key, model, system, prompt, schema, image, retries):
     return res.output_text, res.model, res.usage.input_tokens, res.usage.output_tokens
 
 
-async def _gemini(key, model, system, prompt, schema, image, retries):
+async def _gemini(key, model, system, prompt, schema, image, retries, search=False):
     from google import genai
     from google.genai import types
 
     parts = [types.Part.from_text(text=prompt)]
     if image:
         parts.insert(0, types.Part.from_bytes(data=image, mime_type="image/jpeg"))
-    options = types.HttpOptions(timeout=int(TIMEOUT * 1000), 
+    options = types.HttpOptions(timeout=int((SEARCH_TIMEOUT if search else TIMEOUT) * 1000),
                                 # Not 429: retrying a used-up allowance only uses more of it.
                                 retry_options=types.HttpRetryOptions(attempts=retries + 1, http_status_codes=[408, 500, 502, 503, 504]))
     async with genai.Client(api_key=key, http_options=options).aio as client:
@@ -188,6 +195,7 @@ async def _gemini(key, model, system, prompt, schema, image, retries):
                 system_instruction=system, max_output_tokens=MAX_OUTPUT,
                 response_mime_type="application/json", response_json_schema=schema,
                 thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.LOW),
+                tools=[types.Tool(google_search=types.GoogleSearch())] if search else None,
             ),
         )
     if not res.candidates or res.candidates[0].finish_reason != types.FinishReason.STOP or not res.text:

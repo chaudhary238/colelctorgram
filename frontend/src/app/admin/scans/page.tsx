@@ -6,15 +6,15 @@ import { cdnImg } from "@/lib/cdn";
 import { PageHead, UserLink, dateShort, when } from "../_console";
 
 interface Report {
-  on: boolean; demo: boolean; payments_on: boolean; today: number; daily_cap: number;
+  on: boolean; demo: boolean; search: boolean; searched: number; payments_on: boolean; today: number; daily_cap: number;
   models_set: { model: string; ready: boolean; resting_min: number }[];
   status: Record<string, number>; avg_seconds: number | null;
   models: { model: string; scans: number; cost_inr: number | null }[];
   users: { user: string; scans: number; cost_inr: number; tokens_left: number | null; paid_inr: number }[]; users_total: number;
   days: { day: string; scans: number; cost_inr: number }[];
-  added: number; added_unchanged: number; changed_fields: [string, number][];
+  added: number; added_unchanged: number; changed_fields: [string, number][]; brand_scores: { band: string; given: number; changed: number }[];
   orders: number; revenue_inr: number;
-  recent: { id: string; user: string; at: string; status: string; photo_url: string; title: string | null; category: string | null; sku: string | null; error: string | null; model: string | null; cost_inr: number | null; changed: string[] | null }[];
+  recent: { id: string; user: string; at: string; status: string; photo_url: string; title: string | null; category: string | null; sku: string | null; error: string | null; model: string | null; cost_inr: number | null; confidence: { title: number; brand: number } | null; changed: string[] | null }[];
 }
 const STATUS: Record<string, [string, string]> = {
   new: ["New item", "ok"], match: ["Already in database", "ok"], unidentified: ["Not identified", "warn"],
@@ -50,7 +50,8 @@ export default function ScansPage() {
         <div className="card" style={PANEL}>
           <p>
             <span className={`st st-${d.on ? "ok" : "warn"}`}>{d.demo ? "Demo mode" : d.on ? "Scanning is on" : "Scanning is off: no AI key"}</span>{" "}
-            <span className={`st st-${d.payments_on ? "ok" : "warn"}`}>{d.payments_on ? "Buying tokens is on" : "Buying tokens is off"}</span>
+            <span className={`st st-${d.payments_on ? "ok" : "warn"}`}>{d.payments_on ? "Buying tokens is on" : "Buying tokens is off"}</span>{" "}
+            {d.search && <span className="st st-warn">Google Search step is on</span>}
           </p>
           <p className="mut">Models, in the order they are tried: {d.models_set.map((m) => `${m.model}${!m.ready ? " (no key)" : m.resting_min ? ` (limit reached, back in ${m.resting_min >= 60 ? `${Math.round(m.resting_min / 60)}h` : `${m.resting_min} min`})` : ""}`).join(" → ")}. Today {d.today} of {d.daily_cap} scans allowed.</p>
           <div className="mini">
@@ -58,7 +59,7 @@ export default function ScansPage() {
               ["AI cost", `${inr(cost)}${unknown ? " +" : ""}`], ["Cost per scan", total && !unknown ? inr(cost / total) : "—"], ["Tokens sold", `${inr(d.revenue_inr)} · ${d.orders}`]] as [string, React.ReactNode][])
               .map(([k, v]) => <div key={k}><b>{v}</b><span>{k}</span></div>)}
           </div>
-          <p className="note">Cost is an estimate from list prices at ₹90 per dollar, so it shows what a paid plan would charge even while a free plan covers it.{unknown ? " A model without a price on file is not included." : ""}</p>
+          <p className="note">Cost is an estimate from list prices at ₹90 per dollar, so it shows what a paid plan would charge even while a free plan covers it.{d.search || d.searched ? ` ${d.searched} of these scans also used Google Search, which is billed separately and is not included; see AI Studio.` : ""}{unknown ? " A model without a price on file is not included." : ""}</p>
         </div>
         {d.models.length > 0 && (
           <div className="card" style={{ flexShrink: 0 }}>
@@ -97,6 +98,7 @@ export default function ScansPage() {
           <div className="mono">Accuracy in real use</div>
           {!d.added ? <p className="mut">No scan has been added to the database yet.</p> : <>
             <p><b>{pct(d.added_unchanged, d.added)}</b> of {d.added} added entries kept every answer the AI gave.</p>
+            {d.brand_scores.some((b) => b.given) && <p className="mut">Brand wrong, by the AI&rsquo;s own score: {d.brand_scores.filter((b) => b.given).map((b) => `${b.band}: ${b.changed} of ${b.given}`).join(" · ")}</p>}
             {d.changed_fields.length > 0 && <p className="mut">Corrected most: {d.changed_fields.map(([f, n]) => `${f} (${n})`).join(", ")}</p>}
           </>}
         </div>
@@ -113,6 +115,7 @@ export default function ScansPage() {
                   </a></td>
                   <td><span className={`st st-${STATUS[s.status]?.[1] ?? "warn"}`}>{STATUS[s.status]?.[0] ?? s.status}</span>
                     <div>{s.sku ? <a href={`/db/${encodeURIComponent(s.sku)}`} target="_blank" rel="noreferrer">{s.title ?? s.sku}</a> : s.title}</div>
+                    {s.confidence && <div className="mut">Sure of title {s.confidence.title}, brand {s.confidence.brand}</div>}
                     {s.error && <div className="mut">{s.error}</div>}</td>
                   <td><UserLink handle={s.user} /></td>
                   <td className="nw">{when(s.at)}</td>

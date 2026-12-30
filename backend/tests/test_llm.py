@@ -181,3 +181,11 @@ async def test_three_models_in_order_and_never_longer_than_the_total(net, monkey
     with pytest.raises(llm.LLMError):
         await ask("gemini-3.8-flash", "claude-haiku-5-5")
     assert llm.time.monotonic() - start < 5 and tried == ["gemini-3.8-flash"]
+
+
+async def test_google_search_only_when_asked_and_only_for_gemini(net):
+    await ask("gemini-helium")
+    assert "tools" not in net.sent[-1][2]
+    for model, tools in (("gemini-helium", [{"googleSearch": {}}]), ("claude-haiku-5-5", None)):
+        await llm.ask([model], system="S", prompt="P", schema=_schema(), search=True)
+        assert net.sent[-1][2].get("tools") == tools

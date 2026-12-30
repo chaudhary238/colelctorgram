@@ -158,6 +158,17 @@ async def best_match(
     return row[0], float(row[1])
 
 
+async def near_matches(db: AsyncSession, category: str, q_norm: str, limit: int = 12) -> list[Catalogue]:
+    """Entries whose title resembles this one, best first. Also counts a title that sits inside a longer
+    one ("spider man advanced suit" in "s h figuarts spider man advanced suit …")."""
+    if len(q_norm) < 3:
+        return []
+    score = func.greatest(func.similarity(Catalogue.norm_title, q_norm), func.word_similarity(q_norm, Catalogue.norm_title) * 0.9)
+    return list((await db.execute(
+        select(Catalogue).where(Catalogue.category == category, Catalogue.status != "removed", score >= MATCH_MEDIUM)
+        .order_by(score.desc(), Catalogue.sku).limit(limit))).scalars().all())
+
+
 async def resolve_or_create(
     db: AsyncSession,
     user: User,

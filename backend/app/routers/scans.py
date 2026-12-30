@@ -30,7 +30,7 @@ from app.models.scan import Scan, TokenAccount, TokenEvent, TokenOrder
 from app.models.user import User
 from app.services import scan as scanner
 from app.services import llm, tokens
-from app.services.catalogue import MATCH_HIGH, best_match, norm_title
+from app.services.catalogue import MATCH_HIGH, best_match, near_matches, norm_title
 from app.services.ratelimit import rate_limit_user
 
 log = logging.getLogger(__name__)
@@ -119,6 +119,13 @@ class ScanBody(BaseModel):
     preview: Literal["new", "match", "unidentified", "error"] = "new"
 
 
+def _public(result: dict | None) -> dict | None:
+    """Without our own bookkeeping; `searched` tells the form the brand was looked up."""
+    if not result or "title" not in result:
+        return None
+    return {k: v for k, v in result.items() if k != "steps"} | {"searched": any(x["step"] == "search" for x in result.get("steps", []))}
+
+
 async def _scan_out(db: AsyncSession, s: Scan) -> dict:
     match = None
     if s.matched_sku:
@@ -130,7 +137,7 @@ async def _scan_out(db: AsyncSession, s: Scan) -> dict:
                      "thumbnail_url": c.thumbnail_url, "owners_count": owners}
     return {
         "id": str(s.id), "status": s.status, "charged": s.charged, "photo_url": s.photo_url, "error": s.error,
-        "result": s.result, "match": match,
+        "result": _public(s.result), "match": match,
         **_balance_out(await tokens.account(db, s.user_id)),
         "free_fails_left": await _fails_left(db, s.user_id),
     }
@@ -173,15 +180,17 @@ async def create_scan(body: ScanBody, db: AsyncSession = Depends(get_db), user: 
 
     status, values = "failed", {}
     try:
-        r = await scanner.read_photo(key, body.preview if demo else None)
+        r = await scanner.read_photo(key, lambda reading: _lookup(db, reading), body.preview if demo else None)
         values = {"model": r.model, "input_tokens": r.input_tokens, "output_tokens": r.output_tokens}
         if not r.identified:
             status = "unidentified"
         else:
-            hit = await _match(db, r)
+            hit = r.sku or (await _demo_match(db, r) if demo else None)
             status = "match" if hit else "new"
             title = "" if r.title.startswith("demo:") else r.title
-            values |= {"matched_sku": hit, "result": {"title": title, "category": r.category, "attrs": r.attrs, "description": r.description}}
+            values |= {"matched_sku": hit, "result": {"title": title, "category": r.category, "attrs": r.attrs, "description": r.description, "confidence": r.confidence}}
+        if r.steps:  # what the later steps used, for the admin report
+            values["result"] = (values.get("result") or {}) | {"steps": r.steps}
     except scanner.ScanError as e:
         values["error"] = str(e)
     except Exception:
@@ -195,12 +204,21 @@ async def create_scan(body: ScanBody, db: AsyncSession = Depends(get_db), user: 
     return await _scan_out(db, s)
 
 
-async def _match(db: AsyncSession, r: scanner.Reading) -> str | None:
+async def _lookup(db: AsyncSession, r: scanner.Reading) -> tuple[str | None, list[dict]]:
+    """Our own entries for this title: the sure one, or those that come close."""
+    q = norm_title(r.title)
+    hit = await best_match(db, r.category, q, min_score=MATCH_HIGH)
+    near = [] if hit else [{"sku": c.sku, "title": c.title, "brand": c.brand, "scale": c.scale} for c in await near_matches(db, r.category, q)]
+    sku = hit[0].sku if hit else None
+    await db.commit()  # give the connection back: another AI call may follow
+    return sku, near
+
+
+async def _demo_match(db: AsyncSession, r: scanner.Reading) -> str | None:
     if r.title.startswith("demo:"):
         return (await db.execute(select(Catalogue.sku).where(Catalogue.category == r.category, Catalogue.status != "removed")
                                  .order_by(Catalogue.is_verified.desc(), Catalogue.sku).limit(1))).scalar_one_or_none()
-    hit = await best_match(db, r.category, norm_title(r.title), min_score=MATCH_HIGH)
-    return hit[0].sku if hit else None
+    return (await _lookup(db, r))[0]
 
 
 @router.get("/scans/{scan_id}")

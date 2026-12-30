@@ -175,7 +175,7 @@ function EntryForm({ scan, confirmedNew }: { scan: ScanResult | null; confirmedN
             <span style={{ width: 56, flexShrink: 0 }}><ProductPhoto tone="ink" src={scan.photo_url} ratio="1/1" rounded={11} /></span>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 14.5, fontWeight: 700 }}>We filled in {aiFilled} of {aiFields.length + 4} details</div>
-              <div style={{ fontSize: 13, color: "var(--ink-soft)", marginTop: 2, lineHeight: 1.45 }}>Please check every field before you submit.</div>
+              <div style={{ fontSize: 13, color: "var(--ink-soft)", marginTop: 2, lineHeight: 1.45 }}>{ai.searched ? "Some details were looked up online, so check they match your item. " : ""}Please check every field before you submit.</div>
               <div style={{ fontSize: 12.5, fontWeight: 700, color: "var(--forest)", marginTop: 4 }}>1 token used · {tokenCount(scan)} left</div>
             </div>
           </div>

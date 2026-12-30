@@ -88,6 +88,13 @@ class Settings(BaseSettings):
     scan_backup_models: str = "gemini-3.5-flash-lite,gemini-3.8-flash"
     # Once per account. Raising it tops up existing accounts by the difference.
     # 100 while testing (founder 2026-12-26); the launch number is 10.
+    # When the normal scan refuses a photo, leaves a field empty or is unsure, and the item isn't in our own
+    # database, ask a stronger model that may use Google Search (founder 2026-12-29).
+    # On since 2026-12-30, the founder's decision. Google's terms count the AI's own answer as a "Grounded
+    # Result" and restrict storing it and showing it to others; SCAN_SEARCH=false switches this step off.
+    scan_search: bool = True
+    scan_search_model: str = "gemini-helium"
+    scan_search_below: int = 70  # a title, brand or database match scored under this (0-100) isn't trusted
     scan_free_tokens: int = 100
     scan_daily_cap: int = 300   # all users together, so a bug or abuse can't run up the bill
     # Development only: canned scan results and pretend payments, for clicking through the flow.

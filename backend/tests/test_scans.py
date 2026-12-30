@@ -30,6 +30,7 @@ def ai(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "scan_backup_models", "")
     monkeypatch.setattr(settings, "scan_demo", False)
     monkeypatch.setattr(settings, "scan_free_tokens", 10)
+    monkeypatch.setattr(settings, "scan_search", False)  # never a real, paid search from a test
     monkeypatch.setattr(settings, "r2_access_key_id", "")
     monkeypatch.setattr(scanner, "MEDIA_LOCAL_DIR", tmp_path)
 
@@ -57,6 +58,10 @@ def ai(monkeypatch, tmp_path):
         return scanner.interpret(state.reply, model="test", input_tokens=10, output_tokens=5)
 
     monkeypatch.setattr(scanner, "_ask", ask)
+
+    async def no_pick(*_):
+        return None, None
+    monkeypatch.setattr(scanner, "_pick", no_pick)
     return state
 
 
@@ -326,7 +331,7 @@ async def test_corrections_are_recorded_and_reported(client, db, ai):
     await db.commit()
     paid = (await client.get("/v1/admin/console/scans", headers=boss["headers"])).json()
     assert paid["users"][0]["cost_inr"] == paid["days"][0]["cost_inr"] == paid["recent"][0]["cost_inr"] == 22.5 and paid["days"][0]["scans"] == 1
-    assert rep["recent"][0]["user"] == "scanner9" and rep["recent"][0]["changed"] == ["type"]
+    assert rep["brand_scores"][0] == {"band": "90-100", "given": 0, "changed": 0} and rep["recent"][0]["user"] == "scanner9" and rep["recent"][0]["changed"] == ["type"]
 
 
 async def test_admin_gives_tokens(client, db, ai):
@@ -416,7 +421,18 @@ def test_listed_names_first_then_other_and_a_safe_description():
     assert read(fields={"scale": "1/15"}, maker_text="").attrs == {}  # no maker, not printed: a guess
     assert read(fields={"brand": "Mafex", "scale": "1/15"}).attrs == {"brand": "Mafex (Medicom)", "scale": "Other", "scale__new": "1/15"}
     assert read(description=" A red  robot. ").description == "A red robot."
-    assert read(description="A bootleg robot.").description == ""
+    assert read(description="A red robot. A bootleg. Has 2 heads.").description == "A red robot. Has 2 heads."
+    assert read(description="1/12 iconic robot by Mafex.").description == "1/12 robot by Mafex."
+    assert read(description="6-inch figure of X. Stands about 9 cm tall. No. 285 in the line.").description == "Figure of X. No. 285 in the line."
+    assert read(description="6-inch figure.", printed_text="MAFEX 2026").description == "Figure."
+    assert scanner._plain("In an iconic yellow suit, a premium armoured hat") == "In a yellow suit, an armoured hat"
+    assert read(description="A 20cm kit.", printed_text="MAFEX 20CM").description == "A 20cm kit."
+    r = read(title="Optimus Prime (Diamond Select Toys)", maker_text="", description="A robot. Released by Diamond Select Toys.")
+    assert (r.title, r.description) == ("Optimus Prime", "A robot.")  # named in the text only
+    r = read(fields={"brand": "Hot Toys"}, maker_text="", title_confidence=90, brand_confidence=95)
+    assert r.confidence == {"title": 90, "brand": 0} and scanner.needs_search(r)
+    assert scanner.missing(r) == ["brand", "type", "franchise", "scale"]
+    assert "grade" not in scanner.missing(scanner.Reading(True, "X", "kits", {"kitType": "Resin kit"}))
     assert read(fields={"brand": "Hot Toys"}, maker_text="", description="A Hot Toys robot.").description == ""
     r = read(title="Ferrari F40 1/64 Scale Taisan", fields={"scale": "1/64"}, maker_text="", description="A detailed 1/64 scale diecast car.")
     assert (r.title, r.description, r.attrs) == ("Ferrari F40 Taisan", "A detailed diecast car.", {})
@@ -433,3 +449,124 @@ def test_a_printed_scale_stays_without_a_maker_and_a_read_maker_fills_the_brand(
     assert (r.attrs["brand"], r.attrs["brand__new"]) == ("Other", "Demon King")
     assert scanner._without("Captain America (Infinity War MAFEX)", "Mafex") == "Captain America (Infinity War)"
     assert scanner._without("MAFEX No. 285 Wolverine (Mafex)", "Mafex") == "No. 285 Wolverine"
+
+
+# ── Later steps: our own database, then Google Search for what is still missing ─────────
+FOUND = {"printed_text": "INVINCIBLE", "identified": True, "title": "Invincible Wave 1 Invincible", "maker": "Jada Toys", "maker_basis": "found on web",
+         "category": "figures", "fields": {"scale": "1/12", "franchise": "Invincible", "type": ""}, "description": "Invincible in blue.",
+         "title_confidence": 85, "brand_confidence": 80}
+NO_BRAND = {"printed_text": "INVINCIBLE", "maker_text": "", "identified": True, "title": "Invincible Figure", "category": "figures",
+            "fields": {"type": "Action figure", "franchise": "Invincible"}, "description": "A figure.", "title_confidence": 70, "brand_confidence": 0}
+FULL = NO_BRAND | {"printed_text": "MAFEX 1/12", "maker_text": "MAFEX", "title_confidence": 95, "brand_confidence": 95,
+                   "fields": {"brand": "MAFEX", "scale": "1/12", "type": "Action figure", "franchise": "Invincible"}}
+OURS = [{"sku": "A", "title": "Hot Toys Invincible", "brand": "Hot Toys", "scale": "1/6"}, {"sku": "B", "title": "Jada Invincible", "brand": "Jada Toys", "scale": None}]
+
+
+@pytest.fixture
+def flow(monkeypatch):
+    """The real flow with every model call faked. `calls` = the steps taken, in order."""
+    from app.services import llm
+
+    class S:
+        first, second, entry = NO_BRAND, FOUND, {"entry": 0, "sure": 0}
+        strong, near = None, []
+
+        async def lookup(self, r):
+            self.calls.append("lookup")
+            return self.strong, self.near
+
+        async def run(self):
+            self.calls = []
+            return await scanner.look(b"x", self.lookup)
+    s = S()
+    monkeypatch.setattr(settings, "gemini_api_key", "k")
+    monkeypatch.setattr(settings, "scan_model", "gemini-3.1-flash-lite")
+    monkeypatch.setattr(settings, "scan_backup_models", "")
+    monkeypatch.setattr(settings, "scan_search", True)
+
+    async def ask(models, *, schema, search=False, **kw):
+        step, d = ("search", s.second) if search else ("pick", s.entry) if "entry" in schema["properties"] else ("scan", s.first)
+        s.calls.append(step)
+        if d is None:
+            raise llm.LLMError("down")
+        return llm.Answer(d, models[0], 1000, 100)
+    monkeypatch.setattr(llm, "ask", ask)
+    return s
+
+
+async def test_missing_fields_are_looked_up_and_filled(flow, monkeypatch):
+    r = await flow.run()
+    assert flow.calls == ["scan", "lookup", "search", "lookup"]
+    assert r.title == "Invincible Wave 1 Invincible" and r.model == "gemini-3.1-flash-lite" and r.steps[0]["model"] == "gemini-helium"
+    assert r.attrs == {"type": "Action figure", "franchise": "Invincible", "brand": "Jada Toys", "scale": "1/12"} and not scanner.missing(r)
+    flow.first = FULL
+    r = await flow.run()
+    assert flow.calls == ["scan", "lookup"] and r.steps == []                       # complete and sure: nothing more to pay for
+    flow.first = FULL | {"fields": FULL["fields"] | {"scale": ""}}
+    r = await flow.run()
+    assert "search" in flow.calls and r.attrs["scale"] == "1/12"                    # one empty field is enough
+    flow.first = FULL | {"title_confidence": 60}
+    await flow.run()
+    assert "search" in flow.calls                                                   # so is an unsure title
+    monkeypatch.setattr(settings, "scan_search", False)
+    await flow.run()
+    assert flow.calls == ["scan", "lookup"]
+
+
+async def test_our_own_entry_ends_the_scan(flow):
+    flow.strong = "SKU1"
+    assert (await flow.run()).sku == "SKU1" and flow.calls == ["scan", "lookup"]
+    flow.strong, flow.near, flow.entry = None, OURS, {"entry": 2, "sure": 90}
+    r = await flow.run()
+    assert (r.sku, flow.calls, r.steps[0]["step"]) == ("B", ["scan", "lookup", "pick"], "database")
+    for entry in ({"entry": 2, "sure": 50}, {"entry": 0, "sure": 99}, {"entry": 7, "sure": 99}, None):
+        flow.entry = entry
+        r = await flow.run()
+        assert r.sku is None and "search" in flow.calls
+    flow.first, flow.entry = FULL, {"entry": 1, "sure": 99}                         # MAFEX is readable: other makers aren't offered
+    assert (await flow.run()).sku is None and "pick" not in flow.calls
+
+
+async def test_search_never_makes_it_worse(flow):
+    for second in (None, FOUND | {"identified": False}, FOUND | {"maker": "", "fields": {}, "title_confidence": 10},
+                   FOUND | {"maker_basis": "unknown", "fields": {}, "title_confidence": 10}):
+        flow.second = second
+        r = await flow.run()
+        assert (r.title, r.attrs) == ("Invincible Figure", {"type": "Action figure", "franchise": "Invincible"})
+    flow.first, flow.second = FULL | {"title_confidence": 60}, FOUND | {"maker": "", "title_confidence": 80}
+    assert (await flow.run()).attrs["brand"] == "Mafex (Medicom)"                   # it found no maker: the readable one stays
+    flow.first, flow.second = {"identified": False}, FOUND
+    assert (await flow.run()).attrs["brand"] == "Jada Toys"                         # a refused photo can be rescued
+    flow.second = FOUND | {"identified": False}
+    assert not (await flow.run()).identified
+
+
+async def test_near_matches_and_step_costs(client, db, ai, monkeypatch):
+    from app.services.catalogue import near_matches
+    from tests.test_integration_admin_console import make_admin
+
+    for sku, t in (("N1", "S.H.Figuarts Spider-Man Advanced Suit (Marvel's Spider-Man)"), ("N2", "Hot Toys Iron Man")):
+        db.add(Catalogue(sku=sku, title=t, norm_title=norm_title(t), brand="X", category="figures", tone="ink", est_retail_price=0))
+    await db.commit()
+    assert [c.sku for c in await near_matches(db, "figures", norm_title("Spider-Man (Advanced Suit) Action Figure"))] == ["N1"]
+
+    u, boss = [await signup_verified(client, h) for h in ("seeker1", "boss7")]
+    await make_admin(db, "boss7")
+    steps = [{"step": "database", "model": "gemini-3.1-flash-lite", "input_tokens": 0, "output_tokens": 0},
+             {"step": "search", "model": "gemini-helium", "input_tokens": 1_000_000, "output_tokens": 0}]
+    use = {"model": "gemini-3.1-flash-lite", "input_tokens": 1_000_000, "output_tokens": 0, "steps": steps}
+
+    async def found(image):
+        return scanner.interpret(FULL, **use)
+
+    async def refused(image):
+        return scanner.Reading(False, **use)
+    monkeypatch.setattr(scanner, "_ask", found)
+    s = (await do_scan(client, ai, u)).json()
+    assert s["result"]["searched"] is True and "steps" not in s["result"]
+    monkeypatch.setattr(scanner, "_ask", refused)
+    s = (await do_scan(client, ai, u)).json()
+    assert (s["status"], s["result"], s["charged"]) == ("unidentified", None, False)
+    rep = (await client.get("/v1/admin/console/scans", headers=boss["headers"])).json()
+    assert rep["searched"] == 2 and rep["users"][0]["scans"] == 2 and rep["users"][0]["cost_inr"] == rep["days"][0]["cost_inr"] == 315.0
+    assert [x["cost_inr"] for x in rep["recent"]] == [157.5, 157.5] and [m["scans"] for m in rep["models"]] == [2, 2, 2]

@@ -282,7 +282,7 @@ async def add_item(
         item.is_new_to_db = not catalogue_matched
         if body.scan_id:
             scan = (await db.execute(select(Scan).where(Scan.id == body.scan_id, Scan.user_id == current_user.id))).scalar_one_or_none()
-            if scan and scan.result and not scan.corrections:
+            if scan and (scan.result or {}).get("title") and not scan.corrections:
                 scan.added_sku = sku
                 scan.corrections = corrections(scan.result, body.custom_title, body.category or "", body.fields)
         await db.flush()
